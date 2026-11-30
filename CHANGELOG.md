@@ -4,6 +4,13 @@ All notable changes to `pushery/fortify-hardening-for-laravel` are documented he
 
 A release carries only the sections that have an entry, in this order: `### ⚠️ Breaking`, `### ✨ Added`, `### 🔧 Changed`, `### ⚡ Performance`, `### 🐛 Fixed`, `### 🔒 Security`, `### 🧹 Deprecated`, `### 🗑️ Removed` and `### 📚 Documentation`.
 
+## [0.11.1] - 2026-11-30
+
+### 📚 Documentation
+
+- **The pages on timing name Fortify 1.44.0.** From that release Fortify holds the two-factor step and a sign-in through `Fortify::authenticateUsing()` to `auth.timebox_duration` itself, the fix of GHSA-72pr-vgpx-x986. The pages, the config and the docblocks said that Fortify holds the two-factor step to 200 ms and such a sign-in to no minimum. They now say what holds before 1.44.0 and from it on, and that the package holds both steps to the same minimum on every release.
+- **The testing page says how many waits a failed sign-in records under `Sleep::fake()`.** Where Laravel or Fortify already holds a step to the minimum, the package's hold around the same step records a second wait under the fake, because no time passes there. From Fortify 1.44.0 on, a failure in the two-factor step or through `Fortify::authenticateUsing()` therefore records two waits of the minimum instead of one. The page shows a test that expects at least one wait of the minimum, which holds on every Fortify release.
+
 ## [0.11.0] - 2026-11-26
 
 ### 🔧 Changed
@@ -258,7 +265,8 @@ The first release. The package stops Laravel Fortify from revealing whether an a
 - **`AssertsEnumerationSafety`**, the assertion the package proves itself with, for an application's own suite.
 - **Switches that read what a host writes.** Each section is switched off with `false`, `0`, `no`, `off` or an empty value, in any case and with spaces around it, and any other value keeps it on.
 
-[Unreleased]: https://github.com/pushery/fortify-hardening-for-laravel/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/pushery/fortify-hardening-for-laravel/compare/v0.11.1...HEAD
+[0.11.1]: https://github.com/pushery/fortify-hardening-for-laravel/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/pushery/fortify-hardening-for-laravel/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/pushery/fortify-hardening-for-laravel/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/pushery/fortify-hardening-for-laravel/compare/v0.8.0...v0.9.0

@@ -102,8 +102,9 @@ return [
     | application sets `auth.timebox_duration` itself, and holds a registration
     | to it as well, a free address and a taken one alike. With Fortify's
     | two-factor feature on, Fortify checks the password in a step of its own
-    | first and holds a failure there to 200 ms from Fortify 1.40 on, not at all
-    | before; the package holds that step to the same minimum. A successful
+    | first and holds a failure there to 200 ms from Fortify 1.40 to 1.43, not
+    | at all before, and to `auth.timebox_duration` from 1.44.0 on; the package
+    | holds that step to the same minimum on every release. A successful
     | sign-in or reset still returns at once. `0` leaves Laravel's default in
     | place. Only a whole number is read: a value such as `abc`, `0.5`, `.5` or
     | `-3` lands on the default, since a cast would make `0` of the fractions

@@ -17,7 +17,8 @@ use Pushery\FortifyHardening\Support\Settings;
  * checks the password pays a hash for an address with an account and none for one without, so a failure would answer
  * sooner for an address without an account. This step runs Fortify's, or the subclass the application binds, and
  * holds a failure to `auth.timebox_duration`. A sign-in that goes through returns at once. On the guard's own path the
- * guard has already waited out the same minimum, so the wait here adds nothing.
+ * guard has already waited out the same minimum, so the wait here adds nothing. From Fortify 1.44.0 on Fortify
+ * holds the callback's path to `auth.timebox_duration` itself as well, so the wait holds the releases before it.
  */
 final readonly class TimeboxedSignInStep
 {
