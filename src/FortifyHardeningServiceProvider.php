@@ -112,15 +112,17 @@ final class FortifyHardeningServiceProvider extends ServiceProvider
      * unless the package's minimum is switched off.
      *
      * With the two-factor feature on, Fortify's two-factor step checks the password before the
-     * guard does and holds a failure to a fixed 200 milliseconds of its own. The step is wrapped
+     * guard does. Releases 1.40 to 1.43 hold a failure there to a fixed 200 milliseconds of their own,
+     * earlier ones not at all, and from 1.44.0 on Fortify holds it to `auth.timebox_duration`. The
+     * step is wrapped on every release,
      * where Fortify's contract resolves, so one the application binds with
      * `Fortify::redirectUserForTwoFactorAuthenticationUsing()` is held as well. A login pipeline of
      * the application's own that names a class instead of the contract is left as it is.
      *
      * With a callback set through `Fortify::authenticateUsing()`, Fortify's `AttemptToAuthenticate`
-     * checks the password through that callback and never through the guard, so nothing else holds
-     * its failure. That step is wrapped where its class resolves, which is also where a login
-     * pipeline of the application's own that names the class resolves it.
+     * checks the password through that callback and never through the guard, so below release 1.44.0
+     * nothing else holds its failure. That step is wrapped where its class resolves, which is also
+     * where a login pipeline of the application's own that names the class resolves it.
      */
     private function holdTheSignInStepsToTheTimebox(): void
     {
