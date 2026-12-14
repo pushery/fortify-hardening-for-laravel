@@ -6,7 +6,7 @@ description: >
   an account.
 license: MIT
 metadata:
-  author: pushery
+  author: "PUSHERY"
 ---
 
 # Fortify Hardening for Laravel
@@ -34,9 +34,9 @@ features must be enabled.
 
 ### 2. Configure
 
-Every setting has a default, so publishing is optional. The `enabled` switches, the mail budget and
-the minimum duration also read an environment variable; to change any other setting, publish the
-configuration file:
+Every setting has a default, so publishing is optional. The `enabled` switches, the mail budget,
+the minimum duration and the store of the password-reset note also read an environment variable; to
+change any other setting, publish the configuration file:
 
 ```bash
 php artisan vendor:publish --tag="fortify-hardening"
@@ -56,8 +56,16 @@ cache, because `cache:clear` and `optimize:clear`, which a deploy often runs, fl
 under `noeviction` that has filled up refuses every write instead, so give it the memory one hour
 of counts needs.
 
-On a database store, schedule the pruning of the package's expired keys once a day, in
-`routes/console.php`, or the rows of past keys stay for good:
+A completed password reset leaves a note for a minute, so a reset form sent twice by a double click
+is answered as the reset it repeats. The note stands in the store
+`fortify-hardening.cache.state_store` names, set with `FORTIFY_HARDENING_STATE_STORE`, or in the
+default store. Name a store there that `cache:clear` and `optimize:clear` do not reach, with a
+table, a Redis database or a directory no other store uses: a second request that finds no note
+gets the invalid-token answer, although the password is set.
+
+On a database, file or storage store, or a failover store in front of one, schedule the pruning of
+the package's expired keys once a day, in `routes/console.php`, or the entries of past keys stay
+for good:
 
 ```php
 use Illuminate\Support\Facades\Schedule;

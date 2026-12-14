@@ -4,6 +4,29 @@ All notable changes to `pushery/fortify-hardening-for-laravel` are documented he
 
 A release carries only the sections that have an entry, in this order: `### ⚠️ Breaking`, `### ✨ Added`, `### 🔧 Changed`, `### ⚡ Performance`, `### 🐛 Fixed`, `### 🔒 Security`, `### 🧹 Deprecated`, `### 🗑️ Removed` and `### 📚 Documentation`.
 
+## [0.12.0] - 2026-12-14
+
+### ✨ Added
+
+- **The note of a completed password reset can stand in a store of its own.** `fortify-hardening.cache.state_store`, read from `FORTIFY_HARDENING_STATE_STORE`, names the cache store for the note that answers a reset form sent twice as the reset it repeats. A `cache:clear` or `optimize:clear` of the default store leaves that store alone, so a deploy in the minute after a reset no longer turns the second request of a double click into the invalid-token answer. Without the setting the note stays in the default store as before. The daily `PruneExpiredCacheKeys` prunes the store the setting names.
+
+### 🐛 Fixed
+
+- **The footer of the mail notice reads the year from Laravel's clock.** It read PHP's `date()`, so a test that froze the time with `Carbon::setTestNow()` or `travelTo()` still saw the year of the run there, while the rest of the mail showed the frozen time.
+
+- **The pruner of expired keys deletes only the files a file cache store wrote, finds them under a path that holds `[`, `*` or `?`, and no longer stops when another process deleted a file at the same moment.** A file that stays and cannot be read or deleted stops the prune with an error that names the file.
+
+### 🔒 Security
+
+- **A two-factor code is taken once per account: a second account's valid code with the same digits is taken, and a used code is not taken again while it is good.** Before 1.45.0, Fortify marks a used code under the code alone, in the default cache store. Among many accounts, two now and then hold the same six digits within one window, and the second had its valid code refused. Fortify also reads the mark before it sets it, so two requests with the same code at the same moment both signed in, and a store that evicts entries could drop the mark while the code was still good, so the code counted a second time. The package binds `SecretKeyedTwoFactorProvider` in place of Fortify's provider, which marks a used code under a hash of the account's secret and the code, keyed with the application key, in the store `two_factor_codes.store` names. It sets the mark only where none stands, so of two such requests one signs in, and keeps it for as long as the code is good, 90 seconds with the default window of one step. The codes, the window and the check stay Fortify's. `FORTIFY_HARDENING_TWO_FACTOR_CODES=false` keeps Fortify's provider or one of the application's own. The package now declares `pragmarx/google2fa` `^9.0`, the engine the provider asks, which every release of `laravel/fortify` for Laravel 13 already requires in that range.
+- **A failed sign-in counts under the account its address belongs to, so a spelling the database compares as equal no longer has five attempts a minute of its own.** Fortify 1.45.0 counts a sign-in under the account the user provider finds for the address (GHSA-j2hx-42rj-gx4f), in the method of its limiter that the package's limiter replaces, so with the package each such spelling kept a count of its own. `LoginThrottleKey::of()`, which the package's limiter and a `login` limiter keyed by it count under, asks the user provider of Fortify's guard for the account as Fortify does, on every release of Fortify, and looks it up once per request. An address without an account, or one whose lookup ends in a database error, counts as the lower-cased address as before. The key stays hashed with the application key, and an IPv6 client still counts by its /64. The counts of addresses that belong to an account start again after the update.
+
+### 📚 Documentation
+
+- **The pruning paragraph names the counts the pruner leaves behind.** The throttle middleware keeps the counts of the `login` limiter that `fortify.limiters.login` puts on the sign-in route under an MD5 of the limiter's name and its key, outside the `fortify-hardening:` prefix, so a database store keeps them after they expire. The installation page says so and shows a scheduled query that deletes the expired rows of the cache table, or the store the limiter can move to instead.
+- **The comment on the `enabled` switches and the configuration guide name `(true)` and `(false)`.** Laravel's `env()` reads both as `true` and `false` before the package sees the value, so they switch a section like the plain words.
+- **The installation page and the Boost skill name every store the daily pruner reaches.** `PruneExpiredCacheKeys` deletes the expired files of a storage store as it does those of a file store, and in place of a failover store it prunes the stores behind it. The page named only the database and the file store, and the skill only the database store.
+
 ## [0.11.1] - 2026-11-30
 
 ### 📚 Documentation
@@ -265,7 +288,8 @@ The first release. The package stops Laravel Fortify from revealing whether an a
 - **`AssertsEnumerationSafety`**, the assertion the package proves itself with, for an application's own suite.
 - **Switches that read what a host writes.** Each section is switched off with `false`, `0`, `no`, `off` or an empty value, in any case and with spaces around it, and any other value keeps it on.
 
-[Unreleased]: https://github.com/pushery/fortify-hardening-for-laravel/compare/v0.11.1...HEAD
+[Unreleased]: https://github.com/pushery/fortify-hardening-for-laravel/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/pushery/fortify-hardening-for-laravel/compare/v0.11.1...v0.12.0
 [0.11.1]: https://github.com/pushery/fortify-hardening-for-laravel/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/pushery/fortify-hardening-for-laravel/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/pushery/fortify-hardening-for-laravel/compare/v0.9.0...v0.10.0

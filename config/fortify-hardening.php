@@ -20,12 +20,12 @@ return [
     | Published to config/fortify-hardening.php with
     | `php artisan vendor:publish --tag=fortify-hardening-config`.
     |
-    | A section is switched off with `false`, `0`, `no` or `off` and kept on
-    | with `true`, `1`, `yes` or `on`, in any case and with spaces around it. A
-    | variable that is not set or set to nothing, as copying a template of a
-    | .env leaves one, keeps it on, and so do `empty`, `(empty)`, `null` and
-    | `(null)`. Any other value stops the boot with an error that names the
-    | variable.
+    | A section is switched off with `false`, `(false)`, `0`, `no` or `off` and
+    | kept on with `true`, `(true)`, `1`, `yes` or `on`, in any case and with
+    | spaces around it. A variable that is not set or set to nothing, as copying
+    | a template of a .env leaves one, keeps it on, and so do `empty`, `(empty)`,
+    | `null` and `(null)`. Any other value stops the boot with an error that
+    | names the variable.
     |
     | Read environment values with env() HERE and nowhere else. Outside a config
     | file env() returns null the moment the host app caches its config, so the
@@ -126,6 +126,39 @@ return [
     */
     'hashed_login_keys' => [
         'enabled' => EnvSwitch::read(env('FORTIFY_HARDENING_HASHED_LOGIN_KEYS'), true, 'FORTIFY_HARDENING_HASHED_LOGIN_KEYS'),
+    ],
+
+    /*
+    | Fortify marks a used two-factor code in the default cache store, before
+    | 1.45.0 under the code alone, so a second account that enters the same six
+    | digits within the window has its valid code refused. It reads the mark
+    | before it sets it, and a store that evicts can drop the mark early, so a
+    | code is taken twice. The package marks a used code under a hash of the
+    | account's secret and the code, keyed with the application key, in the
+    | store named below, or the default store for null. It sets the mark only
+    | where none stands and keeps it for as long as the code is good. A store
+    | that keeps its entries until they expire, such as a database or a Redis
+    | without eviction, keeps every mark that long. Switch it off to keep
+    | Fortify's provider or one of your own.
+    */
+    'two_factor_codes' => [
+        'enabled' => EnvSwitch::read(env('FORTIFY_HARDENING_TWO_FACTOR_CODES'), true, 'FORTIFY_HARDENING_TWO_FACTOR_CODES'),
+        'store' => null,
+    ],
+
+    /*
+    | A completed password reset leaves a note for a minute, so the reset
+    | form sent twice by a double click is answered as the reset it repeats.
+    | `state_store` names the cache store the note stands in, or the default
+    | store for null or an empty name. `cache:clear` and `optimize:clear`,
+    | which a deploy often runs, flush the default store, and a second request
+    | that finds no note gets the invalid-token answer although the password
+    | is set. Name a store that keeps its entries, with a table, a Redis
+    | database or a directory no other store uses, since a flush empties
+    | whatever a store shares.
+    */
+    'cache' => [
+        'state_store' => env('FORTIFY_HARDENING_STATE_STORE'),
     ],
 
 ];
