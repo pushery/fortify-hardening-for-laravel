@@ -35,8 +35,9 @@ Tested on PostgreSQL 18.7 and MySQL 8.4.13, the databases Laravel Cloud runs (se
 and MySQL 8.4 LTS). The fast suite runs on SQLite.
 
 Tested on the floor of the declared PHP range, because a `>=` promise is only proven
-by running on the boundary, and on the minor version above it, so the range above the
-floor is exercised here rather than first by a consumer.
+by running on the boundary, and on the minor versions above it, so the range above the
+floor is exercised here rather than first by a consumer. The patch named for the floor is
+the one the tests run on, and a newer patch of that minor is covered by the same promise.
 
 ## Installation
 
@@ -58,7 +59,8 @@ difference too. With the package installed, Fortify's own routes answer every ca
 | Reset link | an unknown address is refused, a recent one is told to wait | every request reads like a link that was sent |
 | Password reset | an unknown address and a wrong token give different errors | every failure reads like a wrong token |
 | Timing | a taken address answers sooner, a known one takes longer on the password routes | both answers take the same time |
-| Sign-in limiter | failed sign-ins are counted under the address and the full IP as they are, so every address of an IPv6 network starts a count of its own, and again by the `login` limiter of your service provider under an MD5 a guess can compute | Fortify's count under a key hashed with the application key, an IPv6 client counted by its /64, and `LoginThrottleKey::of()` to key the `login` limiter the same way |
+| Sign-in limiter | failed sign-ins are counted under the address, from 1.45.0 on under the account it belongs to, and the full IP as they are, so every address of an IPv6 network starts a count of its own, and again by the `login` limiter of your service provider under an MD5 a guess can compute | Fortify's count under a key hashed with the application key, one count per account however its address is spelled on every release, an IPv6 client counted by its /64, and `LoginThrottleKey::of()` to key the `login` limiter the same way |
+| Two-factor codes | a used code is marked in the default store, before 1.45.0 under the code alone, so a second account's valid code with the same digits is refused, the mark is read before it is set, so two requests with one code both sign in, and a store that evicts lets a code count twice | a used code is marked per account, under a hash of its secret keyed with the application key, set only where none stands and kept for as long as the code is good, in a store you can name |
 
 Nothing needs to be wired: the package puts its answers in place of Fortify's through the
 container. Give new accounts a verification mail (`MustVerifyEmail` on the user model) and show
@@ -139,19 +141,9 @@ registration and password reset examples.
 
 ## Testing
 
-```bash
-composer test
-```
-
-The PostgreSQL and MySQL suites need a reachable server and **skip** without one, so
-a green run on a bare checkout has not exercised them, and the summary counts each of
-their cases as skipped. Point them at a server with the `PG_TEST_*` / `MYSQL_TEST_*` variables
-(defaults: `127.0.0.1`, ports 5432 and 3308, users `postgres` / `root`), and set
-`REQUIRE_DB_TESTS=1` to turn an unreachable server into a failure instead of a skip.
-
-```bash
-REQUIRE_DB_TESTS=1 composer test
-```
+The test suite is not part of the published package: the tests and their PHPUnit
+configuration stay in the development repository, so a clone of this repository has no
+`composer test`. [CONTRIBUTING.md](https://github.com/pushery/fortify-hardening-for-laravel/blob/main/CONTRIBUTING.md) says how a change is tested on its way in.
 
 ## Security
 

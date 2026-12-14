@@ -46,6 +46,35 @@ final readonly class Settings
         return $this->boolean('fortify-hardening.hashed_login_keys.enabled', true);
     }
 
+    public function keepsTwoFactorCodesPerAccount(): bool
+    {
+        return $this->boolean('fortify-hardening.two_factor_codes.enabled', true);
+    }
+
+    /** The cache store the marks of used two-factor codes stand in, or null for the default store. */
+    public function twoFactorCodeStore(): ?string
+    {
+        $value = $this->config->get('fortify-hardening.two_factor_codes.store');
+
+        return is_string($value) && $value !== '' ? $value : null;
+    }
+
+    /** The cache store the notes of completed password resets stand in, `cache.state_store`, or null for the default store. */
+    public function stateStore(): ?string
+    {
+        $value = $this->config->get('fortify-hardening.cache.state_store');
+
+        return is_string($value) && $value !== '' ? $value : null;
+    }
+
+    /** The window of two-factor codes Fortify's options name, in steps of the clock, or null for the engine's own. */
+    public function twoFactorWindow(): ?int
+    {
+        $value = $this->config->get('fortify-options.two-factor-authentication.window');
+
+        return is_int($value) ? $value : null;
+    }
+
     /**
      * The form request that validates a registration, the same way for a free address and a taken one.
      */

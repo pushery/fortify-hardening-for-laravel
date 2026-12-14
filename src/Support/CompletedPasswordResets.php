@@ -7,6 +7,7 @@ namespace Pushery\FortifyHardening\Support;
 use Illuminate\Auth\AuthManager;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Auth\PasswordBrokerFactory;
+use Illuminate\Contracts\Cache\Factory as Caches;
 use Illuminate\Contracts\Cache\Repository as Cache;
 use Illuminate\Contracts\Config\Repository as Config;
 use Illuminate\Contracts\Hashing\Hasher;
@@ -32,7 +33,8 @@ use Laravel\Fortify\Fortify;
  *
  * The note is kept in the cache rather than in the session, because the two requests run side by side and a session
  * is written only when its request ends. It is written while the broker resets, before the token is deleted, so a
- * second request that finds the token gone finds the note.
+ * second request that finds the token gone finds the note. It stands in the store `fortify-hardening.cache.state_store`
+ * names, or in the default store where that names none, which a `cache:clear` or `optimize:clear` flushes.
  *
  * Its key is an HMAC of the session id and the address under the application key. A session the `redis`, `memcached`
  * or `dynamodb` driver keeps stands in a cache store under its bare id, among the keys an error tracker or a store's
@@ -45,7 +47,7 @@ final readonly class CompletedPasswordResets
     private const int REPEAT_WINDOW_SECONDS = 60;
 
     public function __construct(
-        private Cache $cache,
+        private Caches $caches,
         private Hasher $hasher,
         private PasswordBrokerFactory $brokers,
         private Config $config,
@@ -64,7 +66,7 @@ final readonly class CompletedPasswordResets
         $email = $request->input(Fortify::email());
 
         if ($request->hasSession() && is_string($email)) {
-            $this->cache->put($this->key($request->session()->getId(), $email), true, self::REPEAT_WINDOW_SECONDS);
+            $this->notes()->put($this->key($request->session()->getId(), $email), true, self::REPEAT_WINDOW_SECONDS);
         }
     }
 
@@ -85,7 +87,7 @@ final readonly class CompletedPasswordResets
             return false;
         }
 
-        if ($this->cache->get($this->key($request->session()->getId(), $email)) !== true) {
+        if ($this->notes()->get($this->key($request->session()->getId(), $email)) !== true) {
             return false;
         }
 
@@ -120,6 +122,12 @@ final readonly class CompletedPasswordResets
         $provider = $this->config->get("auth.passwords.{$broker}.provider");
 
         return is_string($provider) ? $provider : null;
+    }
+
+    /** The cache store the notes stand in: the one `fortify-hardening.cache.state_store` names, or the default store. */
+    private function notes(): Cache
+    {
+        return $this->caches->store($this->settings->stateStore());
     }
 
     /** The cache key of a session and an address, an HMAC under the application key, so the cache holds neither and a guess cannot be hashed to find it. */

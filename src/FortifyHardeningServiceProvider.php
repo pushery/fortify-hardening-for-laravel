@@ -16,6 +16,7 @@ use Laravel\Fortify\Actions\AttemptToAuthenticate;
 use Laravel\Fortify\Contracts\FailedPasswordResetLinkRequestResponse;
 use Laravel\Fortify\Contracts\FailedPasswordResetResponse;
 use Laravel\Fortify\Contracts\RedirectsIfTwoFactorAuthenticatable;
+use Laravel\Fortify\Contracts\TwoFactorAuthenticationProvider;
 use Laravel\Fortify\Http\Controllers\RegisteredUserController;
 use Laravel\Fortify\LoginRateLimiter;
 use Override;
@@ -30,6 +31,8 @@ use Pushery\FortifyHardening\Listeners\HoldBackVerificationMail;
 use Pushery\FortifyHardening\Listeners\RememberCompletedPasswordReset;
 use Pushery\FortifyHardening\Support\HashedLoginRateLimiter;
 use Pushery\FortifyHardening\Support\LanguageFallbackLoader;
+use Pushery\FortifyHardening\Support\PruneExpiredCacheKeys;
+use Pushery\FortifyHardening\Support\SecretKeyedTwoFactorProvider;
 use Pushery\FortifyHardening\Support\Settings;
 
 /**
@@ -68,6 +71,16 @@ final class FortifyHardeningServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // The marks of used two-factor codes and the notes of completed password resets stand in stores of their own
+        // where the configuration names them, and each such store loses their expired rows with the rest of the
+        // package's, once where both settings name the same store.
+        $this->app->when(PruneExpiredCacheKeys::class)->needs('$also')->give(static function (Container $app): array {
+            $settings = $app->make(Settings::class);
+            $stores = array_values(array_unique(array_filter([$settings->twoFactorCodeStore(), $settings->stateStore()], is_string(...))));
+
+            return array_map(static fn (string $store): array => ['store' => $store, 'keys' => ['fortify-hardening:']], $stores);
+        });
+
         $this->loadTranslationsFrom(__DIR__.'/../lang', 'fortify-hardening');
         $this->loadViewsFrom(__DIR__.'/../resources/views', 'fortify-hardening');
 
@@ -174,6 +187,11 @@ final class FortifyHardeningServiceProvider extends ServiceProvider
         if ($settings->hashesLoginKeys()) {
             $this->app->bind(LoginRateLimiter::class, HashedLoginRateLimiter::class);
         }
+
+        // A singleton, as Fortify binds its own provider.
+        if ($settings->keepsTwoFactorCodesPerAccount()) {
+            $this->app->singleton(TwoFactorAuthenticationProvider::class, SecretKeyedTwoFactorProvider::class);
+        }
     }
 
     /**
@@ -194,7 +212,7 @@ final class FortifyHardeningServiceProvider extends ServiceProvider
      * index: a host narrowing a shipped `['web', 'api']` to `['admin']` gets back
      * `['web', 'api', 'admin']` from the first and `['admin', 'api']` from the second. Both hand
      * back an entry the host removed, which on an allowlist is a security regression. Here the
-     * published list stands as written.
+     * published list replaces the shipped one whole.
      *
      * `array_is_list([])` is true, which is the behavior wanted here: an empty array is a host
      * saying "none", and descending into it could only re-introduce what it emptied.
