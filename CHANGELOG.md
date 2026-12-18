@@ -4,6 +4,16 @@ All notable changes to `pushery/fortify-hardening-for-laravel` are documented he
 
 A release carries only the sections that have an entry, in this order: `### ⚠️ Breaking`, `### ✨ Added`, `### 🔧 Changed`, `### ⚡ Performance`, `### 🐛 Fixed`, `### 🔒 Security`, `### 🧹 Deprecated`, `### 🗑️ Removed` and `### 📚 Documentation`.
 
+## [0.12.1] - 2026-12-18
+
+### 🔒 Security
+
+- **A two-factor code whose mark a later store of a failover chain holds is refused.** `SecretKeyedTwoFactorProvider` set the mark of a used code with `add()` alone. On a store made of several stores, `add()` writes to the first store that takes the write and asks none behind it, and Laravel's `failover` store also reads only from the first of its stores that answers. A mark that a later store took while the first refused writes, as a full Redis under `noeviction` does, went unseen once the first store took writes again, and the same code was taken a second time while it was still good. The provider now asks every store that may hold the mark before it adds it: each store behind a `failover` store by name, passing over one that fails as the failover store does, and any other store as a whole, so a store of the application's own that reads all of its stores answers for them. On a single store that costs one read, and `add()` still decides between two requests with the same code at the same moment.
+
+### 📚 Documentation
+
+- **The testing page says that `assertEnumerationSafe()` reads `<request-id>` in place of the `meta.request_id` of a JSON:API error**, a new id for every request, so two errors that differ only there count as the same.
+
 ## [0.12.0] - 2026-12-14
 
 ### ✨ Added
@@ -288,7 +298,8 @@ The first release. The package stops Laravel Fortify from revealing whether an a
 - **`AssertsEnumerationSafety`**, the assertion the package proves itself with, for an application's own suite.
 - **Switches that read what a host writes.** Each section is switched off with `false`, `0`, `no`, `off` or an empty value, in any case and with spaces around it, and any other value keeps it on.
 
-[Unreleased]: https://github.com/pushery/fortify-hardening-for-laravel/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/pushery/fortify-hardening-for-laravel/compare/v0.12.1...HEAD
+[0.12.1]: https://github.com/pushery/fortify-hardening-for-laravel/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/pushery/fortify-hardening-for-laravel/compare/v0.11.1...v0.12.0
 [0.11.1]: https://github.com/pushery/fortify-hardening-for-laravel/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/pushery/fortify-hardening-for-laravel/compare/v0.10.0...v0.11.0
