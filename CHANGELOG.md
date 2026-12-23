@@ -4,6 +4,18 @@ All notable changes to `pushery/fortify-hardening-for-laravel` are documented he
 
 A release carries only the sections that have an entry, in this order: `### ⚠️ Breaking`, `### ✨ Added`, `### 🔧 Changed`, `### ⚡ Performance`, `### 🐛 Fixed`, `### 🔒 Security`, `### 🧹 Deprecated`, `### 🗑️ Removed` and `### 📚 Documentation`.
 
+## [0.12.2] - 2026-12-23
+
+### 🐛 Fixed
+
+- **A registration that loses the race for an address no longer aborts a transaction on the connection a `database` user provider names.** The registrar creates the account in a savepoint where a transaction is open on the connection of the accounts, and it took the default connection for every user provider but an Eloquent one. On PostgreSQL the failed insert therefore aborted a transaction open on the `connection` of a `database` provider, and every later statement in it failed.
+
+### 🔒 Security
+
+- **The mail budget of the registration counts more spellings of an address as the inbox they reach.** Laravel's `email` rule takes an address whose local part is quoted (`"ada"@example.com`), one with a comment in its domain (`ada@example(x).com`), one with a space before the `@`, and one whose domain the mailer rewrites when it sends, such as a domain in full-width letters. `Support\Mailbox::of()`, the key the budget counts under, gave each of them a count of its own, so one inbox could be sent a mail for every such spelling. They count as the plain address now. Quotes and comments can also hold another address in angle brackets, and where the mailer sends to that one, the mail counts there. The package declares `symfony/mime` in `^7.0 || ^8.0`, whose `Address` class the mailer reads an address with; Laravel 13 already requires it.
+
+- **The registration counts its mails under the address the account holds, and sends the notice there.** A database can find an account under another spelling of its address: with `utf8mb4_unicode_ci`, the collation Laravel gives a MySQL or MariaDB connection by default, `adá@example.com` finds the account of `ada@example.com`. The budget counted the typed address, so the holder was sent another notice for every such spelling. An account without a `notify()` method, such as the `database` user provider finds, was written to at the typed address, which can be somebody else's inbox. So was the holder of an account that another request created while this one was under way; the registration looks that account up now and sends the notice to it. A new account counts under the address it was stored with.
+
 ## [0.12.1] - 2026-12-18
 
 ### 🔒 Security
@@ -298,7 +310,8 @@ The first release. The package stops Laravel Fortify from revealing whether an a
 - **`AssertsEnumerationSafety`**, the assertion the package proves itself with, for an application's own suite.
 - **Switches that read what a host writes.** Each section is switched off with `false`, `0`, `no`, `off` or an empty value, in any case and with spaces around it, and any other value keeps it on.
 
-[Unreleased]: https://github.com/pushery/fortify-hardening-for-laravel/compare/v0.12.1...HEAD
+[Unreleased]: https://github.com/pushery/fortify-hardening-for-laravel/compare/v0.12.2...HEAD
+[0.12.2]: https://github.com/pushery/fortify-hardening-for-laravel/compare/v0.12.1...v0.12.2
 [0.12.1]: https://github.com/pushery/fortify-hardening-for-laravel/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/pushery/fortify-hardening-for-laravel/compare/v0.11.1...v0.12.0
 [0.11.1]: https://github.com/pushery/fortify-hardening-for-laravel/compare/v0.11.0...v0.11.1

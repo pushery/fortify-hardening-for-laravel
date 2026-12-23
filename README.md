@@ -111,10 +111,13 @@ $key = 'contact-form:'.hash_hmac('sha256', Mailbox::of($request->string('email')
 ```
 
 `Mailbox::of()` trims the address and writes it in lower case, drops a `+tag` in the local part, and
-for Gmail drops the dots in the local part and reads `googlemail.com` as `gmail.com`. It is a key to
-count under, not an identity: an account keeps its address as it was typed. Hash it with the
-application key, as above and as the package does: an error tracker or a store's monitor records
-cache keys, and a plain hash of an address can be matched against a guessed one.
+for Gmail drops the dots in the local part and reads `googlemail.com` as `gmail.com`. It reads an
+address with its local part in quotes or a comment in its domain as the plain one, and its domain as
+the mailer writes it. It is a key to count under, not an identity: an account keeps its address as
+it was typed. Hash it with the application key, as above and as the package does: an error tracker
+or a store's monitor records cache keys, and a plain hash of an address can be matched against a
+guessed one. An application that counts mailables this way needs `symfony/mime` from 7.4.27, 8.1.15
+or 8.2.2 on, since an older release can send one to another inbox than the key names.
 
 To prove the property in your own suite, use the assertion the package ships:
 
