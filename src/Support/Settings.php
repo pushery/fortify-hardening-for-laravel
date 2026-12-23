@@ -7,6 +7,7 @@ namespace Pushery\FortifyHardening\Support;
 use Illuminate\Contracts\Config\Repository;
 use Pushery\FortifyHardening\Http\Requests\RegistrationRequest;
 use Pushery\FortifyHardening\Notifications\AccountAlreadyExistsNotification;
+use UnitEnum;
 
 /**
  * The package's settings, read with the defaults the shipped config file carries.
@@ -236,13 +237,28 @@ final readonly class Settings
     }
 
     /**
-     * The user provider behind that guard, or null when the guard names none.
+     * The user provider behind that guard: the one the guard names, or the one `auth.defaults.provider` names, which
+     * Laravel takes for a guard without one. Null where neither names any.
      */
     public function userProvider(): ?string
     {
-        $provider = $this->config->get('auth.guards.'.$this->fortifyGuard().'.provider');
+        $provider = $this->string(
+            'auth.guards.'.$this->fortifyGuard().'.provider',
+            $this->string('auth.defaults.provider', ''),
+        );
 
-        return is_string($provider) && $provider !== '' ? $provider : null;
+        return $provider === '' ? null : $provider;
+    }
+
+    /**
+     * The database connection the configuration of that user provider names, by its name or by an enum, where Laravel's
+     * `database` driver reads the accounts. Null where it names none, and the driver reads the default connection.
+     */
+    public function userProviderConnection(): UnitEnum|string|null
+    {
+        $connection = $this->config->get('auth.providers.'.$this->userProvider().'.connection');
+
+        return $connection instanceof UnitEnum || (is_string($connection) && $connection !== '') ? $connection : null;
     }
 
     /** The application key, which keys the hashes the package puts into cache keys. Empty where none is set. */

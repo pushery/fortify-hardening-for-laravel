@@ -6,6 +6,7 @@ namespace Pushery\FortifyHardening\Registration;
 
 use Closure;
 use Illuminate\Auth\AuthManager;
+use Illuminate\Auth\DatabaseUserProvider;
 use Illuminate\Auth\EloquentUserProvider;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Contracts\Auth\Authenticatable;
@@ -14,6 +15,7 @@ use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Hashing\Hasher;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\ConnectionResolverInterface;
+use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Notifications\Notification;
@@ -22,6 +24,7 @@ use Laravel\Fortify\Fortify;
 use Pushery\FortifyHardening\Support\AddressBudget;
 use Pushery\FortifyHardening\Support\Settings;
 use SensitiveParameter;
+use Stringable;
 
 /**
  * Registers an address without telling the caller whether it was free.
@@ -119,10 +122,11 @@ final readonly class Registrar
         try {
             $created = $this->create($create); // savepoint-ok: create() runs the insert in a savepoint wherever a transaction is open
         } catch (UniqueConstraintViolationException|AddressTurnedOutTaken) {
-            // The account exists, the winner of the race created it, and its holder is told by address. The failed
-            // insert took nothing else with it: create() ran it in a savepoint wherever a transaction was open, so the
-            // statements that follow, the mail budget's among them, run on a connection that still answers.
-            $this->notify($address, null);
+            // The account exists, the winner of the race created it, so its holder is told like any other. Where a
+            // transaction is open on the connection accountConnection() gives, create() ran the insert in a savepoint.
+            // The failure then took nothing else with it, and every statement that follows still gets an answer, the
+            // lookup and those of the mail budget among them.
+            $this->notify($address, $this->winner($address));
 
             return;
         }
@@ -130,7 +134,7 @@ final readonly class Registrar
         // Over the budget the new account's verification mail stays back, as the notice to a holder does. The
         // event still goes out, because the application's other listeners are owed it, and the mail is stopped
         // on its way.
-        if (! $this->budget->spend($address)) {
+        if (! $this->budget->spend($this->addressOf($created, $address))) {
             $this->budget->holdVerification($created);
         }
 
@@ -157,14 +161,21 @@ final readonly class Registrar
             : $create();
     }
 
-    /** The connection the accounts live on: the one the model of an Eloquent user provider queries, or the default one. */
+    /**
+     * The connection the accounts live on: the one the model of an Eloquent user provider queries, the one the
+     * configuration of a database user provider names, or the default one. A provider of the application's own that
+     * extends neither of these two can read from another connection, and nothing here tells which.
+     */
     private function accountConnection(): ConnectionInterface
     {
         $provider = $this->auth->createUserProvider($this->settings->userProvider());
 
-        return $provider instanceof EloquentUserProvider
-            ? $provider->createModel()->getConnection()
-            : $this->container->make(ConnectionResolverInterface::class)->connection();
+        if ($provider instanceof EloquentUserProvider) {
+            return $provider->createModel()->getConnection();
+        }
+
+        return $this->container->make(ConnectionResolverInterface::class)
+            ->connection($provider instanceof DatabaseUserProvider ? $this->settings->userProviderConnection() : null);
     }
 
     /**
@@ -178,8 +189,28 @@ final readonly class Registrar
             ?->retrieveByCredentials([Fortify::email() => $address]);
     }
 
-    private function notify(string $address, ?Authenticatable $account): void
+    /**
+     * The account that won the race for an address, looked up once more.
+     *
+     * Null where the lookup does not see it, and the typed address is told then: a transaction can read from before
+     * the race, and a read replica can lag behind. The lookup can also end in a database error. A user provider of
+     * the application's own can read from a connection {@see accountConnection()} does not know, the failed insert
+     * ran there without a savepoint, and PostgreSQL then answers nothing more in the transaction it aborted.
+     */
+    private function winner(string $address): ?Authenticatable
     {
+        try {
+            return $this->find($address);
+        } catch (QueryException) {
+            return null;
+        }
+    }
+
+    /** Tell the holder of the account that was found, or the typed address where none was. */
+    private function notify(string $typed, ?Authenticatable $account): void
+    {
+        $address = $this->addressOf($account, $typed);
+
         $this->budget->send($address, function () use ($address, $account): void {
             $notification = $this->container->make($this->settings->noticeNotification());
 
@@ -195,5 +226,24 @@ final readonly class Registrar
 
             new AnonymousNotifiable()->route('mail', $address)->notify($notification);
         });
+    }
+
+    /**
+     * The address the account holds, or the typed one where there is no account or it names no address.
+     *
+     * The two can differ. MySQL compares an address by its base letters under `utf8mb4_unicode_ci`, so
+     * `adá@example.com` finds the account of `ada@example.com`, and a creator can store an address in another spelling
+     * than the typed one. Counted under the typed address, every such spelling would send the same inbox another mail,
+     * and a notice sent there could reach somebody else. A model can cast its address to an object, whose text counts.
+     */
+    private function addressOf(?Authenticatable $account, string $typed): string
+    {
+        $held = data_get($account, Fortify::email());
+
+        if ($held instanceof Stringable) {
+            $held = (string) $held;
+        }
+
+        return is_string($held) && $held !== '' ? $held : $typed;
     }
 }

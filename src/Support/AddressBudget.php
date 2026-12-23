@@ -39,12 +39,10 @@ use Throwable;
  * throws gives its count back.
  *
  * The count is kept per inbox rather than per spelling, under the key {@see Mailbox::of()} gives the
- * address: case, surrounding whitespace and a `+tag` in the local part reach the same inbox at most
- * providers, and so do the dots of a Gmail address, under `gmail.com` or `googlemail.com`. Each
- * spelling registers as a new address, so a budget per spelling would let one inbox receive a mail
- * for every variant. The key is an HMAC of that inbox under the application key, so the cache holds
- * no address, and a guessed address cannot be hashed and looked for among the keys an error tracker
- * or a store's monitor records.
+ * address. An address can be spelled in many ways that reach one inbox, and each spelling registers as
+ * a new address, so a budget per spelling would let one inbox receive a mail for every variant. The key
+ * is an HMAC of that inbox under the application key, so the cache holds no address, and a guessed
+ * address cannot be hashed and looked for among the keys an error tracker or a store's monitor records.
  */
 final readonly class AddressBudget
 {
