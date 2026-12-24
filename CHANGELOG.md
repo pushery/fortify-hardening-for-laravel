@@ -4,6 +4,27 @@ All notable changes to `pushery/fortify-hardening-for-laravel` are documented he
 
 A release carries only the sections that have an entry, in this order: `### ⚠️ Breaking`, `### ✨ Added`, `### 🔧 Changed`, `### ⚡ Performance`, `### 🐛 Fixed`, `### 🔒 Security`, `### 🧹 Deprecated`, `### 🗑️ Removed` and `### 📚 Documentation`.
 
+## [0.13.0] - 2026-12-24
+
+### ⚠️ Breaking
+
+- **A registration takes a plain address alone, written in ASCII.** The registrar refuses an address with any other character for everybody, before it hashes the password or looks the address up, with a `ValidationException` at the field `fortify.email` names. The default form request holds the same rule, the new `Pushery\FortifyHardening\Rules\PlainAddress`. Where only the domain is outside ASCII, the message names the address in the form the mailer sends to, such as `ada@xn--exmple-qta.com`, in all seven languages. An address whose mailbox name holds `%`, `!` or `@` and one with an IP address in brackets as its domain are refused as well, with the message of the `email` rule. Accounts that hold such an address already sign in and reset their password as before, and a registration of `ada@xn--exmple-qta.com` finds the account that holds `ada@exámple.com`.
+
+  **Upgrade:** an application whose own form request or controller validates the address adds `new PlainAddress` to its rules, so that the message stands beside those of the other fields. Code that hands addresses to the registrar without a request, such as an import, passes `PlainAddress::inAscii($address)`, which is `null` for an address the registrar takes in no form.
+
+### ✨ Added
+
+- **`PlainAddress::inAscii()` gives the ASCII form of an address.** It writes the domain as the mailer does when it sends. `AssertsEnumerationSafety` reads an address in that form like the one the request sent.
+
+### 🔧 Changed
+
+- **The package requires `symfony/polyfill-intl-idn` itself.** The registration reads a domain such as `xn--exmple-qta.com` with `idn_to_utf8()`, and the polyfill provides that function where PHP's `intl` extension is missing. Laravel installs the polyfill already, by way of `symfony/mime`, so the update brings no new package. `ext-intl` is suggested.
+
+### 🔒 Security
+
+- **On MySQL and MariaDB a registration with an address outside ASCII tells nobody whether the address with the same base letters has an account.** Under `utf8mb4_unicode_ci`, the collation Laravel gives such a connection by default, the database takes `ada@exámple.com` and `ada@example.com` for one address. A registration of the first gets the same refusal and sends no mail, whether the second has an account or not. A registration of the second still finds an account that holds the first already, and the registration guide names the collations that tell the two apart.
+- **An address inside a mailbox name gives no inbox a second mail budget.** A mail server can read another address in `ada%example.com@localhost` or `"ada@example.com"@localhost` and send the mail on to it, and an IPv6 address as the domain can be written in many ways. A registration refuses both kinds, so no spelling of an inbox receives mails beside its budget.
+
 ## [0.12.2] - 2026-12-23
 
 ### 🐛 Fixed
@@ -310,7 +331,8 @@ The first release. The package stops Laravel Fortify from revealing whether an a
 - **`AssertsEnumerationSafety`**, the assertion the package proves itself with, for an application's own suite.
 - **Switches that read what a host writes.** Each section is switched off with `false`, `0`, `no`, `off` or an empty value, in any case and with spaces around it, and any other value keeps it on.
 
-[Unreleased]: https://github.com/pushery/fortify-hardening-for-laravel/compare/v0.12.2...HEAD
+[Unreleased]: https://github.com/pushery/fortify-hardening-for-laravel/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/pushery/fortify-hardening-for-laravel/compare/v0.12.2...v0.13.0
 [0.12.2]: https://github.com/pushery/fortify-hardening-for-laravel/compare/v0.12.1...v0.12.2
 [0.12.1]: https://github.com/pushery/fortify-hardening-for-laravel/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/pushery/fortify-hardening-for-laravel/compare/v0.11.1...v0.12.0

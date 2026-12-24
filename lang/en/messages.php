@@ -5,6 +5,7 @@ declare(strict_types=1);
 return [
     'registration' => [
         'accepted' => 'We have sent an email to that address. Please check your inbox to continue.',
+        'ascii_address' => 'Please enter this address as :address. A new account will hold it in that spelling.',
     ],
 
     'notice' => [

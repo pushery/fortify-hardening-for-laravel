@@ -38,6 +38,9 @@ use Symfony\Component\Mime\Exception\ExceptionInterface;
  * another inbox: `ada@example(<eve@example.org>).com` counts as `eve@example.org` there, where a notification goes,
  * and they send to `ada@example.com`.
  *
+ * An address inside a mailbox name, as in `ada%example.com@localhost`, is not read, and neither are the many ways to
+ * write an IPv6 address as the domain. The registration takes neither: `Rules\PlainAddress` refuses both.
+ *
  * A value without an `@`, such as a username, is only trimmed and written in lower case.
  */
 final readonly class Mailbox
