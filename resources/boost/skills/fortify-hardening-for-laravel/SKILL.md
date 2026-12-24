@@ -110,8 +110,11 @@ Schedule::call(PruneExpiredCacheKeys::class)->daily();
   `app/Providers/FortifyServiceProvider.php` with
   `Pushery\FortifyHardening\Support\LoginThrottleKey::of()`. Laravel keeps the count of that
   limiter under an MD5 of its name and its key, which a guessed address and IP compute. `of()`
-  builds the key the package's own `LoginRateLimiter` counts under, hashed with the application key
-  and counting an IPv6 client by its /64; the package leaves the application's limiter alone.
+  builds the key the package's own `LoginRateLimiter` counts under: the address as the database
+  compares it, capitals and small letters alike, and the client, an IPv6 client by its /64, hashed
+  with the application key. The package leaves the application's limiter alone. A successful sign-in
+  does not clear the package's count, so a test that signs in after failed attempts still finds them
+  counted.
 
 ## Examples
 

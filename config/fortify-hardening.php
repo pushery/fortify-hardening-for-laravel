@@ -120,9 +120,10 @@ return [
     | Fortify counts failed sign-ins under the address and the client IP as
     | they are, so both stand in the cache key, in the cache store and in what
     | an error tracker records about cache calls. The package counts under the
-    | same pair hashed with the application key, so the count and the limit
-    | stay Fortify's and the key names nobody. Counts that run when you switch
-    | it on or off start again.
+    | address as the database compares it and the client, hashed with the
+    | application key, so the key names nobody. The limit stays Fortify's, and a
+    | successful sign-in does not clear the count. Counts that run when you
+    | switch it on or off start again.
     */
     'hashed_login_keys' => [
         'enabled' => EnvSwitch::read(env('FORTIFY_HARDENING_HASHED_LOGIN_KEYS'), true, 'FORTIFY_HARDENING_HASHED_LOGIN_KEYS'),

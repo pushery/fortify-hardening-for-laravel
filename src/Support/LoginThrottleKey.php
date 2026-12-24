@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Pushery\FortifyHardening\Support;
 
 use Illuminate\Container\Container;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Auth\StatefulGuard;
 use Illuminate\Contracts\Auth\UserProvider;
 use Illuminate\Database\QueryException;
@@ -30,18 +31,25 @@ final class LoginThrottleKey
     /** The first twelve bytes of an IPv4 address in its IPv6 form, such as `::ffff:203.0.113.7`. */
     private const string IPV4_MAPPED_PREFIX = "\0\0\0\0\0\0\0\0\0\0\xff\xff";
 
-    /** The request attribute that keeps the key of an attempt, with the username it was built for. */
+    /** The request attribute that keeps the key of an attempt, with the username the database was asked about. */
     private const string REQUEST_ATTRIBUTE = 'fortify-hardening.login_throttle_key';
 
     /**
-     * The key a sign-in attempt is counted under: the account the username belongs to, or the lower-cased username
-     * where there is none, and the client the attempt comes from, hashed.
+     * The key a sign-in attempt is counted under: the username as the database compares it, capitals and small letters
+     * alike, and the client the attempt comes from, hashed.
      *
-     * The account is the one the user provider of Fortify's guard finds for the username, as Fortify's own limiter
-     * finds it from release 1.45.0 on. Every spelling the provider finds that account for, such as one a database
-     * collation compares as equal, then shares one count. A username without an account counts as the name, and so
-     * does one whose lookup ends in a database error. The key is built once per request and username, so the limiters
-     * that check and count one attempt look the account up once.
+     * Spellings the database finds one account by share one count, and so do spellings that differ in case alone.
+     * Whether an account holds the name changes nothing about that, because {@see ComparedName} reads it off the
+     * database and looks no account up. The documentation lists the few exceptions, such as rare characters a collation
+     * takes for one and still weighs apart.
+     *
+     * Where nothing tells how names are compared, an attempt counts under the account the user provider finds, and under
+     * the lower-cased username where it finds none. So it is behind a user provider of the application's own that looks
+     * accounts up in its own way, on a database other than MySQL, PostgreSQL and SQLite, where the database answers with
+     * an error, as MySQL before 8.0 and PostgreSQL before 14 do each time, and for a name without a number where MySQL
+     * looks accounts up by one. Spellings that find an account share one count there as well.
+     *
+     * The key is built once per request and username, so the limiters that check and count one attempt ask once.
      *
      * An IPv4 address counts as it is, and an IPv4 address in its IPv6 form as the IPv4 address it carries. An IPv6
      * client counts by its /64, the network a single host is usually given, so that a host cannot start a count of
@@ -50,17 +58,25 @@ final class LoginThrottleKey
     public static function of(Request $request): string
     {
         $username = $request->input(Fortify::username());
+
+        // A value that is no single word, such as a list sent as `email[]=…`, reads as an empty name: the `login` limiter
+        // above runs before the validation that refuses such a request, and a list turned into text would end the
+        // request in an error page there.
+        $username = is_scalar($username) ? (string) $username : '';
+
+        // Fortify looks the username up in lower case where `fortify.lowercase_usernames` is on, and writes it into the
+        // request that way between the limiter of the route and its own.
+        if ((bool) config('fortify.lowercase_usernames', false)) {
+            $username = Str::lower($username);
+        }
+
         $built = $request->attributes->get(self::REQUEST_ATTRIBUTE);
 
-        if (is_array($built) && array_key_exists('username', $built) && $built['username'] === $username && isset($built['key']) && is_string($built['key'])) {
+        if (is_array($built) && isset($built['username'], $built['key']) && $built['username'] === $username && is_string($built['key'])) {
             return $built['key'];
         }
 
-        $client = self::client($request->ip());
-        $account = is_string($username) && $username !== '' ? self::account($username) : null;
-        $key = self::hash($account === null
-            ? Str::transliterate(self::username($request).'|'.$client)
-            : 'user:'.$account.'|'.$client);
+        $key = self::hash(self::name($username).'|'.self::client($request->ip()));
 
         $request->attributes->set(self::REQUEST_ATTRIBUTE, ['username' => $username, 'key' => $key]);
 
@@ -73,29 +89,41 @@ final class LoginThrottleKey
         return 'fortify-hardening:login:'.hash_hmac('sha256', $throttleKey, Container::getInstance()->make(Settings::class)->secret());
     }
 
-    /**
-     * The identifier of the account the user provider of Fortify's guard finds for a username, the way Fortify's own
-     * limiter asks for it. Null when the guard has no user provider, the provider finds no account, or the lookup ends
-     * in a database error.
-     */
-    private static function account(string $username): ?string
+    /** What a username counts as, by the rule {@see self::of()} states. */
+    private static function name(string $username): string
     {
-        $guard = self::guard();
-        $provider = method_exists($guard, 'getProvider') ? $guard->getProvider() : null;
-
-        if (! $provider instanceof UserProvider) {
-            return null;
+        if ($username === '') {
+            return '';
         }
 
+        $guard = self::guard();
+        $provider = method_exists($guard, 'getProvider') ? $guard->getProvider() : null;
+        $counted = null;
+
+        if ($provider instanceof UserProvider) {
+            $source = AccountSource::of($provider);
+            $counted = ($source instanceof AccountSource ? ComparedName::of($source, $username) : null)
+                ?? self::account($provider, $source, $username);
+        }
+
+        return $counted ?? Str::transliterate(Str::lower($username));
+    }
+
+    /**
+     * The account a user provider finds for a username, the way Fortify's own limiter asks for it. Null when it finds
+     * none, or the lookup ends in a database error, as it does for a word where the accounts are found by a number.
+     */
+    private static function account(UserProvider $provider, ?AccountSource $source, string $username): ?string
+    {
+        $lookUp = static fn (): ?Authenticatable => $provider->retrieveByCredentials([Fortify::username() => $username]);
+
         try {
-            $identifier = $provider->retrieveByCredentials([
-                Fortify::username() => (bool) config('fortify.lowercase_usernames', false) ? Str::lower($username) : $username,
-            ])?->getAuthIdentifier();
+            $identifier = ($source instanceof AccountSource ? $source->ask($lookUp) : $lookUp())?->getAuthIdentifier();
         } catch (QueryException) {
             return null;
         }
 
-        return is_int($identifier) || is_string($identifier) ? (string) $identifier : null;
+        return is_int($identifier) || is_string($identifier) ? 'user:'.$identifier : null;
     }
 
     /**
@@ -105,18 +133,6 @@ final class LoginThrottleKey
     private static function guard(): StatefulGuard
     {
         return Container::getInstance()->make(StatefulGuard::class);
-    }
-
-    /**
-     * The username of an attempt, lower-cased. A value that is no single word, such as a list sent as `email[]=…`, reads
-     * as an empty name: the `login` limiter above runs before the validation that refuses such a request, and a list
-     * turned into text would end the request in an error page there.
-     */
-    private static function username(Request $request): string
-    {
-        $value = $request->input(Fortify::username());
-
-        return is_scalar($value) ? Str::lower((string) $value) : '';
     }
 
     /** The client an attempt is counted for, by the rule {@see self::of()} states. */
