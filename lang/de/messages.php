@@ -5,6 +5,7 @@ declare(strict_types=1);
 return [
     'registration' => [
         'accepted' => 'Wir haben eine E-Mail an diese Adresse geschickt. Bitte schau in dein Postfach, um fortzufahren.',
+        'ascii_address' => 'Bitte gib diese Adresse als :address ein. In einem neuen Konto steht sie dann so.',
     ],
 
     'notice' => [

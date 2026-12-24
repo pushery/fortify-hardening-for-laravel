@@ -83,8 +83,8 @@ Schedule::call(PruneExpiredCacheKeys::class)->daily();
 - If the registration form takes more fields than Fortify's stub, extend
   `Pushery\FortifyHardening\Http\Requests\RegistrationRequest`, add their rules, and name the class
   in `fortify-hardening.registration.request`. Keep the rules the ones the `CreatesNewUsers` action
-  checks, keep the rule that refuses a carriage return and a line feed in the address, and never
-  add a `unique` rule on the address.
+  checks, keep `Pushery\FortifyHardening\Rules\PlainAddress` on the address, and never add a
+  `unique` rule on it.
 - If the application queues the verification mail, extend
   `Pushery\FortifyHardening\Notifications\AccountAlreadyExistsNotification` with `ShouldQueue` and
   name it in `fortify-hardening.registration.notification`.
@@ -98,6 +98,9 @@ Schedule::call(PruneExpiredCacheKeys::class)->daily();
   notice points at the sign-in page alone.
 - When users register in a controller of the application's own, call
   `Pushery\FortifyHardening\Registration\Registrar::register()` instead of creating the user there.
+  It refuses an address with a character outside ASCII, with `%`, `!` or `@` in its mailbox name or
+  with an IP address in brackets as its domain, with a `ValidationException` at the field
+  `fortify.email` names, so put `PlainAddress` on the address in the rules of that controller too.
 - If people sign in with a username of their own, so that `fortify.username` names another field
   than `fortify.email`, the package leaves Fortify's registration in place. Register from a
   controller of the application's own with the registrar, which looks the address up under

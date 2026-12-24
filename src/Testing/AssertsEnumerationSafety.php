@@ -10,6 +10,7 @@ use Illuminate\Session\Store;
 use Illuminate\Support\ViewErrorBag;
 use Illuminate\Testing\Assert;
 use Illuminate\Testing\TestResponse;
+use Pushery\FortifyHardening\Rules\PlainAddress;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -94,7 +95,8 @@ trait AssertsEnumerationSafety
     }
 
     /**
-     * The forms an identity takes in a response: as sent, escaped for HTML, and encoded for a URL.
+     * The forms an identity takes in a response: as sent, escaped for HTML, encoded for a URL, and an address with its
+     * domain in ASCII, as the registration names one it refuses.
      *
      * @return array<string, string>
      */
@@ -109,6 +111,7 @@ trait AssertsEnumerationSafety
             htmlspecialchars($identity, ENT_QUOTES | ENT_SUBSTITUTE),
             rawurlencode($identity),
             urlencode($identity),
+            PlainAddress::inAscii($identity) ?? $identity,
         ]), '<identity>');
     }
 

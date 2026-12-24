@@ -98,8 +98,12 @@ public function store(RegisterRequest $request, Registrar $registrar): RedirectR
 }
 ```
 
-The [registration guide](https://docs.pushery.com/fortify-hardening-for-laravel/registration)
-covers the form request, the notice to the holder and its mail budget.
+The registrar takes a plain address and refuses every other one with a `ValidationException`: an
+address outside ASCII, which MySQL and MariaDB can compare as equal to somebody else's, and one with
+another address in its mailbox name or with an IP address in brackets as its domain, because one inbox
+can be reached by many spellings of them. The
+[registration guide](https://docs.pushery.com/fortify-hardening-for-laravel/registration) covers the
+form request, the addresses it takes, the notice to the holder and its mail budget.
 
 The mail budget counts the inbox an address reaches, not its spelling. An application that counts
 mails of its own can use the same key:

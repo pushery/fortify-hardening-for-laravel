@@ -38,7 +38,11 @@
     "laravel/framework": "^13.0",
     "pragmarx/google2fa": "^9.0",
     "symfony/http-foundation": "^7.0 || ^8.0",
-    "symfony/mime": "^7.0 || ^8.0"
+    "symfony/mime": "^7.0 || ^8.0",
+    "symfony/polyfill-intl-idn": "^1.0"
+  },
+  "suggest": {
+    "ext-intl": "Decodes the domain of an address such as ada@xn--exmple-qta.com where a registration looks the account up. Without the extension, symfony/polyfill-intl-idn does."
   },
   "require-dev": {
     "fakerphp/faker": "^1.24",
@@ -59,7 +63,7 @@
     "pestphp/pest-plugin-type-coverage": "^5.1.2",
     "phpstan/phpstan": "^2.3.5",
     "phpstan/phpstan-deprecation-rules": "^2.0.5",
-    "pushery/sqlens-for-laravel": "^0.41.2",
+    "pushery/sqlens-for-laravel": "^0.42.0",
     "pushery/wirekit": "^2.75.1",
     "rector/rector": "^2.7.0",
     "spaze/phpstan-disallowed-calls": "^4.12",
@@ -85,16 +89,8 @@
           "laravel/ai": "The Laravel AI stack is followed release by release.",
           "laravel/boost": "The Laravel AI stack is followed release by release.",
           "laravel/roster": "laravel/boost requires releases of it that are younger than the cooldown.",
-          "symfony/error-handler": "The security advisories of 2026-12-16 cover every release before the fixes that appeared that day, which stay inside the cooldown until 2026-12-23.",
-          "symfony/http-foundation": "The security advisories of 2026-12-16 cover every release before the fixes that appeared that day, which stay inside the cooldown until 2026-12-23.",
-          "symfony/http-kernel": "The security advisories of 2026-12-16 cover every release before the fixes that appeared that day, which stay inside the cooldown until 2026-12-23.",
-          "symfony/mailer": "The security advisories of 2026-12-16 cover every release before the fixes that appeared that day, which stay inside the cooldown until 2026-12-23.",
-          "symfony/mime": "The security advisories of 2026-12-16 cover every release before the fixes that appeared that day, which stay inside the cooldown until 2026-12-23.",
-          "symfony/routing": "The security advisories of 2026-12-16 cover every release before the fixes that appeared that day, which stay inside the cooldown until 2026-12-23.",
-          "symfony/serializer": "The security advisories of 2026-12-16 cover every release before the fixes that appeared that day, which stay inside the cooldown until 2026-12-23.",
-          "guzzlehttp/guzzle": "The security advisory of 2026-12-17 covers every release before the fixes that appeared that day, which stay inside the cooldown until 2026-12-24.",
-          "guzzlehttp/psr7": "guzzlehttp/guzzle 7.19.1 and 8.8.1 require releases of it that are younger than the cooldown.",
-          "league/commonmark": "The security advisory of 2026-12-22 covers every release before the fix that appeared that day, which stays inside the cooldown until 2026-12-29."
+          "league/commonmark": "The security advisory of 2026-12-22 covers every release before the fix that appeared that day, which stays inside the cooldown until 2026-12-29.",
+          "spomky-labs/pki-framework": "The security advisories of 2026-12-05 and 2026-12-23 cover every release before the fix of 2026-12-23, which stays inside the cooldown until 2026-12-30."
         }
       }
     }
