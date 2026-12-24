@@ -4,6 +4,16 @@ All notable changes to `pushery/fortify-hardening-for-laravel` are documented he
 
 A release carries only the sections that have an entry, in this order: `### ⚠️ Breaking`, `### ✨ Added`, `### 🔧 Changed`, `### ⚡ Performance`, `### 🐛 Fixed`, `### 🔒 Security`, `### 🧹 Deprecated`, `### 🗑️ Removed` and `### 📚 Documentation`.
 
+## [0.15.0] - 2026-12-24
+
+### 🔧 Changed
+
+- **A successful sign-in leaves the count of failed ones as it is.** The count belongs to an address and not to an account, and where a database tells capitals apart, two accounts can share it. It ends a minute after the first failed attempt. A test that signs in after failed attempts still finds them counted. The limiter's `clear()` does nothing now, whoever calls it, and `RateLimiter::clear(LoginThrottleKey::of($request))` lifts a limit.
+
+### 🔒 Security
+
+- **On MySQL from 8.0, on PostgreSQL from 14 and on SQLite the count of failed sign-ins is the same for an address with an account and one without.** `LoginThrottleKey::of()`, and with it the sign-in limiter of the package, counts an attempt under the address as the database compares it, capitals and small letters alike, and looks no account up for that. Spellings that find one account share one count, such as `adá@example.com` and `ada@example.com` under `utf8mb4_unicode_ci`, and so do spellings that differ in case alone. The page on timing lists the few exceptions. On MySQL and PostgreSQL that is one question to the server for each attempt, in place of the lookup. On any other database, MariaDB and SQL Server among them, behind a user provider of the application's own that looks accounts up in its own way, and where the server answers the question with an error, as an older MySQL or PostgreSQL does each time, an attempt counts under the account it finds, as before. Counts that are running when the update is deployed can start again.
+
 ## [0.14.0] - 2026-12-24
 
 ### ✨ Added
@@ -345,7 +355,8 @@ The first release. The package stops Laravel Fortify from revealing whether an a
 - **`AssertsEnumerationSafety`**, the assertion the package proves itself with, for an application's own suite.
 - **Switches that read what a host writes.** Each section is switched off with `false`, `0`, `no`, `off` or an empty value, in any case and with spaces around it, and any other value keeps it on.
 
-[Unreleased]: https://github.com/pushery/fortify-hardening-for-laravel/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/pushery/fortify-hardening-for-laravel/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/pushery/fortify-hardening-for-laravel/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/pushery/fortify-hardening-for-laravel/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/pushery/fortify-hardening-for-laravel/compare/v0.12.2...v0.13.0
 [0.12.2]: https://github.com/pushery/fortify-hardening-for-laravel/compare/v0.12.1...v0.12.2
