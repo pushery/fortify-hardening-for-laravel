@@ -11,6 +11,7 @@ return [
     'notice' => [
         'subject' => 'Alguém tentou registar-se em :app com o seu endereço de e-mail',
         'attempt' => 'Alguém tentou criar uma conta com este endereço de e-mail, mas já tem uma conta.',
+        'address' => 'Na sua conta, este endereço está escrito como :address. Introduza-o da mesma forma.',
         'action' => 'Iniciar sessão',
         'next' => 'Se tentou registar-se e se esqueceu da palavra-passe, pode redefini-la na página de início de sessão.',
         'next_without_password' => 'Se tentou registar-se, pode iniciar sessão na página de início de sessão.',

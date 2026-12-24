@@ -11,6 +11,7 @@ return [
     'notice' => [
         'subject' => 'Someone tried to register at :app with your email address',
         'attempt' => 'Someone tried to create an account with this email address, but you already have one.',
+        'address' => 'In your account, this address is written :address. Please enter it the same way.',
         'action' => 'Sign in',
         'next' => 'If that was you and you have forgotten your password, you can reset it from the sign-in page.',
         'next_without_password' => 'If that was you, you can sign in from the sign-in page.',

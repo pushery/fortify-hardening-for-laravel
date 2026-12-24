@@ -25,9 +25,9 @@ use Illuminate\Validation\ValidationException;
 use Laravel\Fortify\Fortify;
 use Pushery\FortifyHardening\Rules\PlainAddress;
 use Pushery\FortifyHardening\Support\AddressBudget;
+use Pushery\FortifyHardening\Support\HeldAddress;
 use Pushery\FortifyHardening\Support\Settings;
 use SensitiveParameter;
-use Stringable;
 
 /**
  * Registers an address without telling the caller whether it was free.
@@ -310,16 +310,10 @@ final readonly class Registrar
      * `ada@example.com` finds an account that holds `adá@example.com`, a user provider can find an account by a second
      * address of its own, and a creator can store an address in another spelling than the typed one. Counted under the
      * typed address, every such address would send the same inbox another mail, and a notice sent there could reach
-     * somebody else. A model can cast its address to an object, whose text counts.
+     * somebody else.
      */
     private function addressOf(?Authenticatable $account, string $typed): string
     {
-        $held = data_get($account, Fortify::email());
-
-        if ($held instanceof Stringable) {
-            $held = (string) $held;
-        }
-
-        return is_string($held) && $held !== '' ? $held : $typed;
+        return HeldAddress::of($account) ?? $typed;
     }
 }

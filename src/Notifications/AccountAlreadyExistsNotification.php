@@ -6,10 +6,13 @@ namespace Pushery\FortifyHardening\Notifications;
 
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Str;
+use Pushery\FortifyHardening\Support\HeldAddress;
 use Pushery\FortifyHardening\Support\MarkdownText;
 use Pushery\FortifyHardening\Support\Settings;
 
@@ -18,8 +21,9 @@ use Pushery\FortifyHardening\Support\Settings;
  *
  * The registration form answers the person who submitted it the same way whether the address was
  * free or taken, so this mail is where the real holder learns of the attempt. It points at the
- * sign-in page, and at the password reset where the application has one to offer, and it carries
- * no remote image, font or tracking pixel.
+ * sign-in page, and at the password reset where the application has one to offer, and it names the
+ * address of an account that does not hold it in ASCII, where a mail can show it as it is. It
+ * carries no remote image, font or tracking pixel.
  *
  * It is sent at once, the way Laravel sends the verification mail of a new account. An application
  * that queues that mail queues this one too, with a subclass that implements `ShouldQueue` named in
@@ -60,8 +64,17 @@ class AccountAlreadyExistsNotification extends Notification
 
         $next = app(Settings::class)->noticeMentionsPasswordReset() ? 'next' : 'next_without_password';
 
+        $mail->line($this->line('fortify-hardening::messages.notice.attempt'));
+
+        $held = $this->heldAddress($notifiable);
+
+        // The registration asks for the ASCII form of such an address, and neither the sign-in nor the password reset
+        // finds the account by that form.
+        if ($held !== null && ! Str::isAscii($held) && $this->showsAsHeld($held)) {
+            $mail->line(MarkdownText::interpolate($this->line('fortify-hardening::messages.notice.address'), ['address' => $held]));
+        }
+
         return $mail
-            ->line($this->line('fortify-hardening::messages.notice.attempt'))
             ->action($this->line('fortify-hardening::messages.notice.action'), $this->signInUrl())
             ->line($this->line("fortify-hardening::messages.notice.{$next}"))
             // A paragraph of its own: the line above is for the holder who tried, this one for everybody
@@ -89,6 +102,28 @@ class AccountAlreadyExistsNotification extends Notification
     protected function greeting(object $notifiable): Htmlable|string|null
     {
         return null;
+    }
+
+    /** The address the account holds. The notice of an account that cannot be notified itself is sent to it. */
+    private function heldAddress(object $notifiable): ?string
+    {
+        if (! $notifiable instanceof AnonymousNotifiable) {
+            return HeldAddress::of($notifiable);
+        }
+
+        $address = $notifiable->routeNotificationFor('mail');
+
+        return is_string($address) ? $address : null;
+    }
+
+    /**
+     * Whether the mail shows an address as the account holds it. Where a mail program could find a web address in it,
+     * as in `ada@paral·lel.cat` behind the middle dot, a dot becomes a look-alike, and nobody could sign in with a copy
+     * of what the mail shows.
+     */
+    private function showsAsHeld(string $address): bool
+    {
+        return html_entity_decode((string) MarkdownText::text($address), ENT_QUOTES | ENT_HTML5, 'UTF-8') === $address;
     }
 
     /** Whether Laravel's mail header would show its logo for the application's name, as it does for `Laravel`. */

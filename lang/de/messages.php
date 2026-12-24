@@ -11,6 +11,7 @@ return [
     'notice' => [
         'subject' => 'Jemand wollte sich bei :app mit deiner E-Mail-Adresse registrieren',
         'attempt' => 'Jemand hat versucht, mit dieser E-Mail-Adresse ein Konto anzulegen, aber du hast bereits eins.',
+        'address' => 'In deinem Konto steht diese Adresse als :address. Bitte gib sie genauso ein.',
         'action' => 'Anmelden',
         'next' => 'Wenn du das warst und dein Passwort vergessen hast, kannst du es auf der Anmeldeseite zurücksetzen.',
         'next_without_password' => 'Wenn du das warst, kannst du dich auf der Anmeldeseite anmelden.',
