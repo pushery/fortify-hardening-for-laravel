@@ -4,6 +4,20 @@ All notable changes to `pushery/fortify-hardening-for-laravel` are documented he
 
 A release carries only the sections that have an entry, in this order: `### ⚠️ Breaking`, `### ✨ Added`, `### 🔧 Changed`, `### ⚡ Performance`, `### 🐛 Fixed`, `### 🔒 Security`, `### 🧹 Deprecated`, `### 🗑️ Removed` and `### 📚 Documentation`.
 
+## [0.14.0] - 2026-12-24
+
+### ✨ Added
+
+- **The notice names the address of an account that does not hold it in ASCII.** The holder of `ada@exámple.com` who registers again types `ada@xn--exmple-qta.com`, the form the registration asks for, and neither the sign-in nor the password reset finds the account by it. The notice says now how the account writes the address. The line is the new translation `messages.notice.address`, in all seven languages. A notice about an address in ASCII stays as it was, and so does one about an address the mail cannot show as the account holds it, such as `ada@paral·lel.cat` with its middle dot.
+
+### 🐛 Fixed
+
+- **A greeting keeps a mail address in the letters of any script as it was typed.** Where the `greeting()` of a notice named an address such as `ada@exámple.com`, its dot became a look-alike character, and somebody who copied the address got one that does not exist. The package breaks a web address in that text so that no mail program links it, and it took only an address in ASCII for a mail address.
+
+### 🔒 Security
+
+- **A typed value in a mail opens no web page, also where it holds an `@`.** The package sets a name somebody typed, such as the one in the `greeting()` of a notice, as text and breaks a web address in it, so that no mail program links it. That holds now for an address with an `@` behind `www.`, `http:`, `https:` or `ftp:` as well, and for one with characters in it that a browser or a mail program leaves out, such as a soft hyphen or a blank. A mail address in the letters of any script stays as it was typed.
+
 ## [0.13.0] - 2026-12-24
 
 ### ⚠️ Breaking
@@ -331,7 +345,8 @@ The first release. The package stops Laravel Fortify from revealing whether an a
 - **`AssertsEnumerationSafety`**, the assertion the package proves itself with, for an application's own suite.
 - **Switches that read what a host writes.** Each section is switched off with `false`, `0`, `no`, `off` or an empty value, in any case and with spaces around it, and any other value keeps it on.
 
-[Unreleased]: https://github.com/pushery/fortify-hardening-for-laravel/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/pushery/fortify-hardening-for-laravel/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/pushery/fortify-hardening-for-laravel/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/pushery/fortify-hardening-for-laravel/compare/v0.12.2...v0.13.0
 [0.12.2]: https://github.com/pushery/fortify-hardening-for-laravel/compare/v0.12.1...v0.12.2
 [0.12.1]: https://github.com/pushery/fortify-hardening-for-laravel/compare/v0.12.0...v0.12.1
