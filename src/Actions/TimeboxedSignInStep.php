@@ -6,7 +6,6 @@ namespace Pushery\FortifyHardening\Actions;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Timebox;
-use Laravel\Fortify\Actions\AttemptToAuthenticate;
 use Pushery\FortifyHardening\Support\Settings;
 
 /**
@@ -23,7 +22,7 @@ use Pushery\FortifyHardening\Support\Settings;
 final readonly class TimeboxedSignInStep
 {
     public function __construct(
-        private AttemptToAuthenticate $step,
+        private EitherSpellingSignInStep $step,
         private Settings $settings,
     ) {}
 

@@ -285,6 +285,26 @@ final readonly class Settings
     }
 
     /**
+     * Whether `fortify.limiters.login` puts a rate limiter of the application's on the sign-in route. Fortify then
+     * leaves out the step that asks its own limiter, so the one of the route alone refuses a sign-in.
+     */
+    public function limitsTheSignInRoute(): bool
+    {
+        return (bool) $this->config->get('fortify.limiters.login');
+    }
+
+    /**
+     * What `fortify.limiters.login` holds: the name of a rate limiter, or a number of attempts and minutes such as
+     * `5,1`, which names none. Null where it holds no text.
+     */
+    public function signInLimiter(): ?string
+    {
+        $name = $this->config->get('fortify.limiters.login');
+
+        return is_string($name) && $name !== '' ? $name : null;
+    }
+
+    /**
      * `auth.timebox_duration` as a whole number of microseconds, or null where it holds none.
      *
      * An application sets the key in its own `config/auth.php`, usually from `env()`, which hands a

@@ -47,7 +47,11 @@ final readonly class ComparedName
      * A collation that ends in `_ci` takes capitals and small letters for one by itself, and under any other the name
      * is weighed in lower case. The `0900_as_cs` collations are the exception: they take an I with a dot above in one
      * character and in two for the same, and `lower()` tells the two apart. `utf8mb4_0900_ai_ci` weighs the name in
-     * their place.
+     * their place. The name takes that collation from the empty text behind it and stays as it was typed: a comparison
+     * reads it up to the first byte that is no text, and `convert()` would answer with null for it.
+     *
+     * The texts the name of a collation is compared with carry `_utf8mb4`. On a connection set to `utf8` with
+     * `utf8_unicode_ci`, the default of Laravel up to 5.3, MySQL refuses to compare them without it.
      *
      * In a column of numbers, whose coercibility is 5, `typed` is the number the server reads from the name, as it
      * reads it to find an account: `4711`, `04711` and `4711x` are one. A name without a number reads as 0 and gets no
@@ -57,19 +61,22 @@ final readonly class ComparedName
      * ways of its own and gives no answer.
      *
      * PostgreSQL hashes a text in lower case under the collation of the column, and any other value the way its type
-     * compares it. A `numeric` keeps the zeros it was written with, so `4711.0` and `4711.00` are one number in two
-     * texts.
+     * compares it. A `citext` compares under the collation of the database whatever collation its column has, so its
+     * name goes to lower case under that one. A `numeric` keeps the zeros it was written with, so `4711.0` and
+     * `4711.00` are one number in two texts.
      */
     private const array ANSWERS = [
-        'mysql' => "case when version() like '%MariaDB%' then null "
+        'mysql' => "case when version() like _utf8mb4'%MariaDB%' then null "
             .'when coercibility(held) = 5 then sha2(nullif(typed + 0e0, 0), 256) '
-            ."when collation(typed) like '%0900_as_cs%' then coalesce(sha2(trim(trailing "
-            ."weight_string(_utf8mb4' ' collate utf8mb4_0900_ai_ci) from weight_string(convert(typed using utf8mb4) "
-            ."collate utf8mb4_0900_ai_ci)), 256), '') "
+            ."when collation(typed) like _utf8mb4'%0900_as_cs%' then coalesce(sha2(trim(trailing "
+            ."weight_string(_utf8mb4' ' collate utf8mb4_0900_ai_ci) from weight_string(concat(typed, "
+            ."_utf8mb4'' collate utf8mb4_0900_ai_ci))), 256), '') "
             ."else coalesce(sha2(trim(trailing weight_string(concat(left(typed, 0), ' ')) from weight_string("
-            ."trim(trailing if(collation(typed) like '%0900%', '', ' ') from "
-            ."if(right(collation(typed), 3) = '_ci', typed, lower(typed))))), 256), '') end as compared",
-        'pgsql' => 'case when pg_typeof(typed)::oid in (select oid from pg_type where typcollation > 0) '
+            ."trim(trailing if(collation(typed) like _utf8mb4'%0900%', '', ' ') from "
+            ."if(right(collation(typed), 3) = _utf8mb4'_ci', typed, lower(typed))))), 256), '') end as compared",
+        'pgsql' => "case when pg_typeof(typed)::oid in (select oid from pg_type where typname = 'citext') "
+            .'then hashtextextended(lower(typed::text collate "default"), 0) '
+            .'when pg_typeof(typed)::oid in (select oid from pg_type where typcollation > 0) '
             .'then hashtextextended(lower(typed::text), 0) else hash_record_extended(row(typed), 0) end as compared',
     ];
 

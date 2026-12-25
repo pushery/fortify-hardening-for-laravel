@@ -5,17 +5,12 @@ declare(strict_types=1);
 namespace Pushery\FortifyHardening\Registration;
 
 use Closure;
-use Illuminate\Auth\AuthManager;
-use Illuminate\Auth\DatabaseUserProvider;
-use Illuminate\Auth\EloquentUserProvider;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Hashing\Hasher;
 use Illuminate\Contracts\Validation\Factory as ValidationFactory;
-use Illuminate\Database\ConnectionInterface;
-use Illuminate\Database\ConnectionResolverInterface;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Notifications\AnonymousNotifiable;
@@ -24,7 +19,9 @@ use Illuminate\Support\Timebox;
 use Illuminate\Validation\ValidationException;
 use Laravel\Fortify\Fortify;
 use Pushery\FortifyHardening\Rules\PlainAddress;
+use Pushery\FortifyHardening\Support\Accounts;
 use Pushery\FortifyHardening\Support\AddressBudget;
+use Pushery\FortifyHardening\Support\EitherSpelling;
 use Pushery\FortifyHardening\Support\HeldAddress;
 use Pushery\FortifyHardening\Support\Settings;
 use SensitiveParameter;
@@ -57,7 +54,7 @@ final readonly class Registrar
         private Hasher $hasher,
         private Dispatcher $events,
         private AddressBudget $budget,
-        private AuthManager $auth,
+        private Accounts $accounts,
         private Container $container,
         private Settings $settings,
     ) {}
@@ -87,7 +84,8 @@ final readonly class Registrar
     /**
      * Register an address whose account is created by code that hashes the password itself, such
      * as Fortify's `CreatesNewUsers`. A taken address then pays one hash of the same password with
-     * the same hasher, so both outcomes cost the same. The password is marked as sensitive, as above.
+     * the same hasher, so both outcomes cost the same, and so does an address $create finds taken before it
+     * hashes, which it says with {@see AddressTurnedOutTaken}. The password is marked as sensitive, as above.
      *
      * @param  Closure(): Authenticatable  $create  creates the account
      *
@@ -147,12 +145,20 @@ final readonly class Registrar
         }
 
         try {
-            $created = $this->create($create); // savepoint-ok: create() runs the insert in a savepoint where a transaction is open on the accounts' connection
-        } catch (UniqueConstraintViolationException|AddressTurnedOutTaken) {
-            // The account exists, the winner of the race created it, so its holder is told like any other. Where a
-            // transaction is open on the connection accountConnection() gives, create() ran the insert in a savepoint.
-            // The failure then took nothing else with it, and every statement that follows still gets an answer, the
-            // lookup and those of the mail budget among them.
+            $created = $this->create($create);
+        } catch (AddressTurnedOutTaken $taken) {
+            // The creator found it before it hashed the password, so the hash is still owed.
+            if ($equalize instanceof Closure) {
+                $equalize();
+            }
+
+            $this->notify($address, $this->winner($address), $taken->notice);
+
+            return;
+        } catch (UniqueConstraintViolationException) { // savepoint-ok: create() runs the insert in a savepoint where a transaction is open on the accounts' connection
+            // The account exists, the winner of the race created it, so its holder is told like any other. The failure
+            // took nothing else with it, and every statement that follows still gets an answer, the lookup and those of
+            // the mail budget among them.
             $this->notify($address, $this->winner($address));
 
             return;
@@ -181,87 +187,34 @@ final readonly class Registrar
      */
     private function create(Closure $create): Authenticatable
     {
-        $connection = $this->accountConnection();
+        $connection = $this->accounts->connection();
 
         return $connection->transactionLevel() > 0
             ? $connection->transaction(static fn (): Authenticatable => $create())
             : $create();
     }
 
-    /**
-     * The connection the accounts live on: the one the model of an Eloquent user provider queries, the one the
-     * configuration of a database user provider names, or the default one. A provider of the application's own can
-     * read from another connection, and nothing here tells which: one that extends neither of these two, and one that
-     * extends the database provider and is given its connection in code.
-     */
-    private function accountConnection(): ConnectionInterface
-    {
-        $provider = $this->auth->createUserProvider($this->settings->userProvider());
-
-        if ($provider instanceof EloquentUserProvider) {
-            return $provider->createModel()->getConnection();
-        }
-
-        return $this->container->make(ConnectionResolverInterface::class)
-            ->connection($provider instanceof DatabaseUserProvider ? $this->settings->userProviderConnection() : null);
-    }
-
     /** The account of an address, or the one that holds it with its domain in another script. */
     private function find(string $address): ?Authenticatable
     {
-        return $this->lookUp($address) ?? $this->holderInAnotherScript($address);
+        return $this->accounts->find($address) ?? $this->holderInAnotherScript($address);
     }
 
     /**
      * The account that holds the typed address with its domain in another script, such as `ada@exámple.com` for
      * `ada@xn--exmple-qta.com`. An account can hold such an address from before the registration took ASCII alone.
-     *
-     * A database can find somebody else by that spelling, on MySQL the account of `ada@example.com`. So an account
-     * counts only where the mailer writes the address it holds as the typed one.
      */
     private function holderInAnotherScript(string $address): ?Authenticatable
     {
-        if (preg_match('/^(.*@)((?:[^@]*\.)?xn--[^@]*)$/iD', $address, $parts) !== 1) {
+        $spelling = EitherSpelling::of($address);
+
+        if (! $spelling instanceof EitherSpelling) {
             return null;
         }
 
-        $domain = idn_to_utf8($parts[2], IDNA_NONTRANSITIONAL_TO_UNICODE);
-        $account = is_string($domain) ? $this->lookUpOutsideAscii($parts[1].$domain) : null;
-        $held = PlainAddress::inAscii($this->addressOf($account, ''));
+        $account = $this->accounts->unlessRefused(fn (): ?Authenticatable => $this->accounts->find($spelling->other));
 
-        return $held !== null && strcasecmp($held, $address) === 0 ? $account : null;
-    }
-
-    /**
-     * The account the user provider finds for an address outside ASCII, or null where the database refuses to look for
-     * it: a column in a character set that cannot write the address, such as `ascii` on MySQL, ends the lookup in an
-     * error, and no account in it holds the address.
-     *
-     * Nobody typed this spelling, so the registration goes on with the one they did. Where a transaction is open the
-     * lookup runs in a savepoint, for the reason {@see create()} states.
-     */
-    private function lookUpOutsideAscii(string $address): ?Authenticatable
-    {
-        $connection = $this->accountConnection();
-
-        try {
-            return $connection->transactionLevel() > 0
-                ? $connection->transaction(fn (): ?Authenticatable => $this->lookUp($address))
-                : $this->lookUp($address);
-        } catch (QueryException) {
-            return null;
-        }
-    }
-
-    /**
-     * The account the user provider finds for an address, as Fortify's password reset asks for it: under
-     * `fortify.email`, which is also the field people sign in with unless they sign in with a username of their own.
-     */
-    private function lookUp(string $address): ?Authenticatable
-    {
-        return $this->auth
-            ->createUserProvider($this->settings->userProvider())
-            ?->retrieveByCredentials([Fortify::email() => $address]);
+        return $spelling->isHeldBy($account) ? $account : null;
     }
 
     /**
@@ -269,7 +222,7 @@ final readonly class Registrar
      *
      * Null where the lookup does not see it, and the typed address is told then: a transaction can read from before
      * the race, and a read replica can lag behind. The lookup can also end in a database error. A user provider of
-     * the application's own can read from a connection {@see accountConnection()} does not know, the failed insert
+     * the application's own can read from a connection {@see Accounts::connection()} does not know, the failed insert
      * ran there without a savepoint, and PostgreSQL then answers nothing more in the transaction it aborted.
      */
     private function winner(string $address): ?Authenticatable
@@ -281,13 +234,17 @@ final readonly class Registrar
         }
     }
 
-    /** Tell the holder of the account that was found, or the typed address where none was. */
-    private function notify(string $typed, ?Authenticatable $account): void
+    /**
+     * Tell the holder of the account that was found, or the typed address where none was.
+     *
+     * @param  Notification|null  $notice  what the creator sends in place of the application's notice
+     */
+    private function notify(string $typed, ?Authenticatable $account, ?Notification $notice = null): void
     {
         $address = $this->addressOf($account, $typed);
 
-        $this->budget->send($address, function () use ($address, $account): void {
-            $notification = $this->container->make($this->settings->noticeNotification());
+        $this->budget->send($address, function () use ($address, $account, $notice): void {
+            $notification = $notice ?? $this->container->make($this->settings->noticeNotification());
 
             if (! $notification instanceof Notification) {
                 return;

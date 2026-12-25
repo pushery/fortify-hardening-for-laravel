@@ -4,12 +4,9 @@ declare(strict_types=1);
 
 namespace Pushery\FortifyHardening\Support;
 
-use Illuminate\Auth\AuthManager;
 use Illuminate\Contracts\Auth\Authenticatable;
-use Illuminate\Contracts\Auth\PasswordBrokerFactory;
 use Illuminate\Contracts\Cache\Factory as Caches;
 use Illuminate\Contracts\Cache\Repository as Cache;
-use Illuminate\Contracts\Config\Repository as Config;
 use Illuminate\Contracts\Hashing\Hasher;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -49,9 +46,7 @@ final readonly class CompletedPasswordResets
     public function __construct(
         private Caches $caches,
         private Hasher $hasher,
-        private PasswordBrokerFactory $brokers,
-        private Config $config,
-        private AuthManager $auth,
+        private ResetAccounts $accounts,
         private Settings $settings,
     ) {}
 
@@ -91,37 +86,9 @@ final readonly class CompletedPasswordResets
             return false;
         }
 
-        $user = $this->user($email);
+        $user = $this->accounts->find($email);
 
         return $user instanceof Authenticatable && $this->hasher->check($password, $user->getAuthPassword());
-    }
-
-    /**
-     * The account an address names, looked up where the broker Fortify resets with looks.
-     *
-     * Laravel's broker, and a broker of the application's that hands getUser() on to it, answer for themselves. A
-     * broker that implements the contract alone cannot be asked, so the account comes from the user provider its
-     * configuration names, which is where Laravel's broker looks it up.
-     */
-    private function user(string $email): ?Authenticatable
-    {
-        $name = $this->brokerName();
-        $broker = $this->brokers->broker($name);
-        $credentials = [Fortify::email() => $email];
-
-        $user = method_exists($broker, 'getUser')
-            ? $broker->getUser($credentials)
-            : $this->auth->createUserProvider($this->providerOf($name))?->retrieveByCredentials($credentials);
-
-        return $user instanceof Authenticatable ? $user : null;
-    }
-
-    /** The user provider a broker's configuration names, or null for the application's default provider. */
-    private function providerOf(?string $broker): ?string
-    {
-        $provider = $this->config->get("auth.passwords.{$broker}.provider");
-
-        return is_string($provider) ? $provider : null;
     }
 
     /** The cache store the notes stand in: the one `fortify-hardening.cache.state_store` names, or the default store. */
@@ -134,13 +101,5 @@ final readonly class CompletedPasswordResets
     private function key(string $session, string $email): string
     {
         return 'fortify-hardening:password-reset:'.hash_hmac('sha256', $session.'|'.Str::lower($email), $this->settings->secret());
-    }
-
-    /** The broker Fortify resets with, as its configuration names it. */
-    private function brokerName(): ?string
-    {
-        $name = $this->config->get('fortify.passwords');
-
-        return is_string($name) ? $name : null;
     }
 }

@@ -93,6 +93,10 @@ Schedule::call(PruneExpiredCacheKeys::class)->daily();
   and its subclasses, as it holds back the notice.
 - If one installation serves several instances, or the application greets people by name, override
   `applicationName()` and `greeting()` in that subclass. Both receive the notifiable.
+- If the application holds back an address no account has, such as one an account has just left, throw
+  `Pushery\FortifyHardening\Registration\AddressTurnedOutTaken` in the `CreatesNewUsers` action or in
+  the closure of the registrar, before the password is hashed, and pass the notification its reader
+  needs as `notice`. It goes out in place of the usual notice, which speaks of an existing account.
 - If nobody signs in with a password, set
   `fortify-hardening.registration.notice_mentions_password_reset` to `false`, so the
   notice points at the sign-in page alone.
@@ -112,9 +116,18 @@ Schedule::call(PruneExpiredCacheKeys::class)->daily();
   limiter under an MD5 of its name and its key, which a guessed address and IP compute. `of()`
   builds the key the package's own `LoginRateLimiter` counts under: the address as the database
   compares it, capitals and small letters alike, and the client, an IPv6 client by its /64, hashed
-  with the application key. The package leaves the application's limiter alone. A successful sign-in
-  does not clear the package's count, so a test that signs in after failed attempts still finds them
-  counted.
+  with the application key. The package leaves alone what the application's limiter counts by. A
+  successful sign-in does not clear the package's count, so a test that signs in after failed attempts
+  still finds them counted.
+- On Fortify's routes a sign-in and a password reset find the account of `ada@exámple.com` by
+  `ada@xn--exmple-qta.com` as well, and the other way round, because browsers send one or the other.
+  A failed sign-in counts under both spellings: in the application's limiter where
+  `fortify.limiters.login` names one, which the package asks once for each, and in the package's where
+  the key is not set. A sign-in that was not counted under both looks for the typed spelling alone. A
+  limiter of the application that counts by the address has to read it from the input of the request. A
+  further `throttle` in `fortify.middleware` that is stricter has to return a limit for each key
+  `LoginThrottleKey::all($request)` gives, and code that lifts a limit has to clear each of them. A
+  controller of the application's own that looks an account up by a typed address has to try both.
 
 ## Examples
 

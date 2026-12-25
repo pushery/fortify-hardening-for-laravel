@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Pushery\FortifyHardening;
 
 use Illuminate\Auth\Events\PasswordReset;
+use Illuminate\Cache\RateLimiter;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Events\Dispatcher;
@@ -17,12 +18,18 @@ use Laravel\Fortify\Contracts\FailedPasswordResetLinkRequestResponse;
 use Laravel\Fortify\Contracts\FailedPasswordResetResponse;
 use Laravel\Fortify\Contracts\RedirectsIfTwoFactorAuthenticatable;
 use Laravel\Fortify\Contracts\TwoFactorAuthenticationProvider;
+use Laravel\Fortify\Http\Controllers\NewPasswordController;
+use Laravel\Fortify\Http\Controllers\PasswordResetLinkController;
 use Laravel\Fortify\Http\Controllers\RegisteredUserController;
 use Laravel\Fortify\LoginRateLimiter;
 use Override;
+use Pushery\FortifyHardening\Actions\EitherSpellingSignInStep;
+use Pushery\FortifyHardening\Actions\EitherSpellingTwoFactorStep;
 use Pushery\FortifyHardening\Actions\TimeboxedSignInStep;
 use Pushery\FortifyHardening\Actions\TimeboxedTwoFactorStep;
 use Pushery\FortifyHardening\Contracts\RegistrationAccepted;
+use Pushery\FortifyHardening\Http\Controllers\EitherSpellingNewPasswordController;
+use Pushery\FortifyHardening\Http\Controllers\EitherSpellingPasswordResetLinkController;
 use Pushery\FortifyHardening\Http\Controllers\EnumerationSafeRegisteredUserController;
 use Pushery\FortifyHardening\Http\Responses\NeutralPasswordResetLinkResponse;
 use Pushery\FortifyHardening\Http\Responses\NeutralPasswordResetResponse;
@@ -34,6 +41,8 @@ use Pushery\FortifyHardening\Support\LanguageFallbackLoader;
 use Pushery\FortifyHardening\Support\PruneExpiredCacheKeys;
 use Pushery\FortifyHardening\Support\SecretKeyedTwoFactorProvider;
 use Pushery\FortifyHardening\Support\Settings;
+use Pushery\FortifyHardening\Support\SignInRouteLimiter;
+use Pushery\FortifyHardening\Support\SignInSpelling;
 
 /**
  * Puts the package's answers in place of Fortify's, and ships its configuration and translations.
@@ -86,6 +95,9 @@ final class FortifyHardeningServiceProvider extends ServiceProvider
 
         $this->bindInPlaceOfFortify();
 
+        // The spelling first, so the steps that hold the minimum hold its lookups as well.
+        $this->findAnAccountByEitherSpelling();
+        $this->countASignInUnderEachSpelling();
         $this->holdTheSignInStepsToTheTimebox();
 
         // The verification mail of an account the registrar created over the mail budget is stopped as it is
@@ -121,6 +133,45 @@ final class FortifyHardeningServiceProvider extends ServiceProvider
     }
 
     /**
+     * Let a sign-in and a password reset find an account by either spelling of the domain of its address, such as
+     * `ada@exámple.com` and `ada@xn--exmple-qta.com`. A browser sends one or the other for the same typed address.
+     *
+     * The steps are the ones {@see holdTheSignInStepsToTheTimebox()} names. A controller the application binds in
+     * place of one of Fortify's two for the reset stays.
+     */
+    private function findAnAccountByEitherSpelling(): void
+    {
+        $this->app->extend(
+            RedirectsIfTwoFactorAuthenticatable::class,
+            static fn (RedirectsIfTwoFactorAuthenticatable $step, Container $app): EitherSpellingTwoFactorStep => new EitherSpellingTwoFactorStep($step, $app->make(SignInSpelling::class)),
+        );
+
+        $this->app->extend(
+            AttemptToAuthenticate::class,
+            static fn (AttemptToAuthenticate $step, Container $app): EitherSpellingSignInStep => new EitherSpellingSignInStep($step, $app->make(SignInSpelling::class)),
+        );
+
+        $this->app->bindIf(PasswordResetLinkController::class, EitherSpellingPasswordResetLinkController::class);
+        $this->app->bindIf(NewPasswordController::class, EitherSpellingNewPasswordController::class);
+    }
+
+    /**
+     * Ask the rate limiter an application puts on the sign-in route for each spelling an account is looked up by.
+     *
+     * An application registers it while its providers boot, so it is there once the last one has. One that is
+     * registered later is asked for the typed spelling alone, and the sign-in then looks for no other.
+     */
+    private function countASignInUnderEachSpelling(): void
+    {
+        $this->app->booted(static function (Container $app): void {
+            // Where nothing has asked for Laravel's limiter by then, none is registered.
+            if ($app->resolved(RateLimiter::class)) {
+                SignInRouteLimiter::askForEachSpelling($app->make(RateLimiter::class), $app->make(Settings::class));
+            }
+        });
+    }
+
+    /**
      * Hold the steps of Fortify's sign-in that check a password to the minimum the guard reads,
      * unless the package's minimum is switched off.
      *
@@ -150,7 +201,7 @@ final class FortifyHardeningServiceProvider extends ServiceProvider
 
         $this->app->extend(
             AttemptToAuthenticate::class,
-            static fn (AttemptToAuthenticate $step, Container $app): TimeboxedSignInStep => new TimeboxedSignInStep($step, $app->make(Settings::class)),
+            static fn (EitherSpellingSignInStep $step, Container $app): TimeboxedSignInStep => new TimeboxedSignInStep($step, $app->make(Settings::class)),
         );
     }
 

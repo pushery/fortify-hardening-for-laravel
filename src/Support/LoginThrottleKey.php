@@ -31,7 +31,7 @@ final class LoginThrottleKey
     /** The first twelve bytes of an IPv4 address in its IPv6 form, such as `::ffff:203.0.113.7`. */
     private const string IPV4_MAPPED_PREFIX = "\0\0\0\0\0\0\0\0\0\0\xff\xff";
 
-    /** The request attribute that keeps the key of an attempt, with the username the database was asked about. */
+    /** The request attribute that keeps the keys of an attempt, each by the username it was built for. */
     private const string REQUEST_ATTRIBUTE = 'fortify-hardening.login_throttle_key';
 
     /**
@@ -49,13 +49,45 @@ final class LoginThrottleKey
      * an error, as MySQL before 8.0 and PostgreSQL before 14 do each time, and for a name without a number where MySQL
      * looks accounts up by one. Spellings that find an account share one count there as well.
      *
-     * The key is built once per request and username, so the limiters that check and count one attempt ask once.
+     * An address that is looked up in two spellings has a key for each, and this is the one of the spelling the request
+     * holds. {@see self::all()} gives both.
+     *
+     * Each key is built once per request, so the limiters that check and count one attempt ask once.
      *
      * An IPv4 address counts as it is, and an IPv4 address in its IPv6 form as the IPv4 address it carries. An IPv6
      * client counts by its /64, the network a single host is usually given, so that a host cannot start a count of
      * its own from each address in it.
      */
     public static function of(Request $request): string
+    {
+        $username = self::username($request);
+
+        return self::built($request, $username)[$username];
+    }
+
+    /**
+     * Every key a sign-in attempt counts under, one for each name {@see SignInSpelling} looks its account up by: the
+     * typed one, and the other spelling of an address such as `ada@exámple.com` and `ada@xn--exmple-qta.com`.
+     *
+     * That way each attempt that finds an account counts under the name that account is found by, whatever else its
+     * database takes for the same name. So the second spelling comes with no attempts of its own. An attempt is refused
+     * where one of the counts is full.
+     *
+     * @return non-empty-list<string>
+     */
+    public static function all(Request $request): array
+    {
+        return array_values(array_unique(self::built($request, self::username($request))));
+    }
+
+    /** The throttle key as an HMAC under the application key: the same key gives the same value, and a guess cannot compute it. */
+    public static function hash(string $throttleKey): string
+    {
+        return 'fortify-hardening:login:'.hash_hmac('sha256', $throttleKey, Container::getInstance()->make(Settings::class)->secret());
+    }
+
+    /** The username of an attempt, as the sign-in looks for it. */
+    private static function username(Request $request): string
     {
         $username = $request->input(Fortify::username());
 
@@ -66,27 +98,37 @@ final class LoginThrottleKey
 
         // Fortify looks the username up in lower case where `fortify.lowercase_usernames` is on, and writes it into the
         // request that way between the limiter of the route and its own.
-        if ((bool) config('fortify.lowercase_usernames', false)) {
-            $username = Str::lower($username);
-        }
-
-        $built = $request->attributes->get(self::REQUEST_ATTRIBUTE);
-
-        if (is_array($built) && isset($built['username'], $built['key']) && $built['username'] === $username && is_string($built['key'])) {
-            return $built['key'];
-        }
-
-        $key = self::hash(self::name($username).'|'.self::client($request->ip()));
-
-        $request->attributes->set(self::REQUEST_ATTRIBUTE, ['username' => $username, 'key' => $key]);
-
-        return $key;
+        return (bool) config('fortify.lowercase_usernames', false) ? Str::lower($username) : $username;
     }
 
-    /** The throttle key as an HMAC under the application key: the same key gives the same value, and a guess cannot compute it. */
-    public static function hash(string $throttleKey): string
+    /**
+     * The keys of an attempt by username, that of the other spelling of an address beside the one of the given username.
+     *
+     * The request keeps them. {@see SignInSpelling} puts the other spelling into it while a step runs, and an attempt
+     * that fails there counts under the same keys as the check before it.
+     *
+     * @return non-empty-array<string>
+     */
+    private static function built(Request $request, string $username): array
     {
-        return 'fortify-hardening:login:'.hash_hmac('sha256', $throttleKey, Container::getInstance()->make(Settings::class)->secret());
+        $built = $request->attributes->get(self::REQUEST_ATTRIBUTE);
+        $built = is_array($built) ? array_filter($built, is_string(...)) : [];
+
+        if (isset($built[$username])) {
+            return $built;
+        }
+
+        $other = SignInSpelling::other($username);
+        $client = self::client($request->ip());
+        $built = [$username => self::hash(self::name($username).'|'.$client)];
+
+        if ($other !== null) {
+            $built[$other] = self::hash(self::name($other).'|'.$client);
+        }
+
+        $request->attributes->set(self::REQUEST_ATTRIBUTE, $built);
+
+        return $built;
     }
 
     /** What a username counts as, by the rule {@see self::of()} states. */
