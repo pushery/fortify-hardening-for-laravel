@@ -68,8 +68,8 @@ class AccountAlreadyExistsNotification extends Notification
 
         $held = $this->heldAddress($notifiable);
 
-        // The registration asks for the ASCII form of such an address, and neither the sign-in nor the password reset
-        // finds the account by that form.
+        // The registration takes such an address in ASCII alone, so the one it was asked for is not written like the one
+        // the account holds.
         if ($held !== null && ! Str::isAscii($held) && $this->showsAsHeld($held)) {
             $mail->line(MarkdownText::interpolate($this->line('fortify-hardening::messages.notice.address'), ['address' => $held]));
         }

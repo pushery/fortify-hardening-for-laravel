@@ -4,6 +4,24 @@ All notable changes to `pushery/fortify-hardening-for-laravel` are documented he
 
 A release carries only the sections that have an entry, in this order: `### ⚠️ Breaking`, `### ✨ Added`, `### 🔧 Changed`, `### ⚡ Performance`, `### 🐛 Fixed`, `### 🔒 Security`, `### 🧹 Deprecated`, `### 🗑️ Removed` and `### 📚 Documentation`.
 
+## [0.16.0] - 2026-12-25
+
+### ✨ Added
+
+- **A sign-in and a password reset find the account of an address in either spelling of its domain.** `ada@exámple.com` and `ada@xn--exmple-qta.com` name the same inbox, and which of them a form sends is up to the browser: Chrome and Edge send the ASCII form, Firefox what was typed. The reset link, the reset and a sign-in with the address look for both now, and take the other spelling only where the account holds this very address. A refused form comes back with the address as it was typed. A failed sign-in counts under both spellings, so the second one brings no attempts of its own. The limiter an application names in `fortify.limiters.login` is asked once for each and keeps counting by what it counts by, and where the key is not set, the package's limiter counts both. A sign-in that was not counted under both, such as one behind a limiter registered after the boot, looks for the typed spelling alone. Where the column of the accounts cannot write the letters of a domain, such as one in `ascii` on MySQL, an address typed in them is looked up in its ASCII form, in place of an error page. A controller the application binds in place of Fortify's two for the reset stays as it is.
+- **`LoginThrottleKey::all()` gives every key a sign-in counts under.** An address that is looked up in two spellings has one for each, and code that lifts a limit clears them all with `RateLimiter::clear()`. `LoginThrottleKey::of()` gives the key of the spelling the request holds, as before.
+- **A creator that holds an address back names the mail that goes to it.** An application can treat an address as taken that no account has, such as one an account has just left, by throwing `AddressTurnedOutTaken`. The notice then told its reader that they already have an account. The exception takes a `notice` now, a notification that goes out in place of that one, to the same recipient and within the same budget. Without it the usual notice goes out.
+
+### 🐛 Fixed
+
+- **An address the creator itself finds taken costs the password hash like every other one.** Where two registrations of one new address raced, and the creator's own `unique` rule refused the second, no hash was made for it, and its answer could come sooner than every other one. The registrar makes that hash now, also where a creator throws `AddressTurnedOutTaken`. A creator that throws it after it has hashed the password itself would pay two, so it lets the exception of the unique index through instead.
+- **On PostgreSQL a `citext` column with a collation of its own counts the spellings of one address together.** `citext` takes capitals and small letters for one under the collation of the database, whatever collation its column has, and the count of failed sign-ins follows it there now. A column without a collation of its own counts as before.
+
+### 🔒 Security
+
+- **On a MySQL connection set to `utf8` the count of failed sign-ins is the same for an address with an account and one without.** With `'charset' => 'utf8'` and `'collation' => 'utf8_unicode_ci'`, the default of Laravel up to 5.3, the server says now how it compares addresses, as it does on a connection set to `utf8mb4`.
+- **Under the `0900_as_cs` collations of MySQL an address counts with the bytes behind it that are no text.** The server finds an account by such a name, and both share one count now.
+
 ## [0.15.0] - 2026-12-24
 
 ### 🔧 Changed
@@ -355,7 +373,8 @@ The first release. The package stops Laravel Fortify from revealing whether an a
 - **`AssertsEnumerationSafety`**, the assertion the package proves itself with, for an application's own suite.
 - **Switches that read what a host writes.** Each section is switched off with `false`, `0`, `no`, `off` or an empty value, in any case and with spaces around it, and any other value keeps it on.
 
-[Unreleased]: https://github.com/pushery/fortify-hardening-for-laravel/compare/v0.15.0...HEAD
+[Unreleased]: https://github.com/pushery/fortify-hardening-for-laravel/compare/v0.16.0...HEAD
+[0.16.0]: https://github.com/pushery/fortify-hardening-for-laravel/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/pushery/fortify-hardening-for-laravel/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/pushery/fortify-hardening-for-laravel/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/pushery/fortify-hardening-for-laravel/compare/v0.12.2...v0.13.0
