@@ -4,6 +4,13 @@ All notable changes to `pushery/fortify-hardening-for-laravel` are documented he
 
 A release carries only the sections that have an entry, in this order: `### ⚠️ Breaking`, `### ✨ Added`, `### 🔧 Changed`, `### ⚡ Performance`, `### 🐛 Fixed`, `### 🔒 Security`, `### 🧹 Deprecated`, `### 🗑️ Removed` and `### 📚 Documentation`.
 
+## [0.16.1] - 2026-12-28
+
+### 🔒 Security
+
+- **A very long address no longer keeps the server busy at the sign-in.** The sign-in works out the second spelling of an address before it counts the attempt, and for a domain of many thousand characters that took seconds, without an account. A domain over 253 characters, the most a host name has, is no longer converted. At the sign-in such an address has the one spelling that was typed, and `PlainAddress`, the rule of the registration, refuses it with the message of the `email` rule where its domain is not in ASCII.
+- **`Mailbox::of()` gives every value over 254 bytes the same key.** It reads such a value no further, since that took as long, and no address of a mail can be longer. A long spelling of an address therefore has no mail budget of its own.
+
 ## [0.16.0] - 2026-12-25
 
 ### ✨ Added
@@ -373,7 +380,8 @@ The first release. The package stops Laravel Fortify from revealing whether an a
 - **`AssertsEnumerationSafety`**, the assertion the package proves itself with, for an application's own suite.
 - **Switches that read what a host writes.** Each section is switched off with `false`, `0`, `no`, `off` or an empty value, in any case and with spaces around it, and any other value keeps it on.
 
-[Unreleased]: https://github.com/pushery/fortify-hardening-for-laravel/compare/v0.16.0...HEAD
+[Unreleased]: https://github.com/pushery/fortify-hardening-for-laravel/compare/v0.16.1...HEAD
+[0.16.1]: https://github.com/pushery/fortify-hardening-for-laravel/compare/v0.16.0...v0.16.1
 [0.16.0]: https://github.com/pushery/fortify-hardening-for-laravel/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/pushery/fortify-hardening-for-laravel/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/pushery/fortify-hardening-for-laravel/compare/v0.13.0...v0.14.0
