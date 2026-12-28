@@ -6,6 +6,7 @@ namespace Pushery\FortifyHardening\Rules;
 
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Support\Str;
 use Override;
 use Symfony\Component\Mime\Encoder\IdnAddressEncoder;
 use Symfony\Component\Mime\Exception\ExceptionInterface;
@@ -31,6 +32,9 @@ use Symfony\Component\Mime\Exception\ExceptionInterface;
  */
 final readonly class PlainAddress implements ValidationRule
 {
+    /** The longest a host name can be, written without the dot at its end (RFC 1035). */
+    private const int LONGEST_HOST_NAME = 253;
+
     /**
      * @param  mixed  $value  the value of the field, which a validator hands every rule untyped
      */
@@ -54,9 +58,19 @@ final readonly class PlainAddress implements ValidationRule
 
     /**
      * The address with its domain in ASCII, as the mailer writes it, or null where that gives no address this rule takes.
+     *
+     * A domain over 253 characters, as typed, is null as well, and is never handed to the encoder. The time ICU needs for
+     * a domain grows with the square of its length, and the sign-in limiter asks for this value before it counts the
+     * request.
      */
     public static function inAscii(string $address): ?string
     {
+        $at = strrpos($address, '@');
+
+        if ($at !== false && Str::length(substr($address, $at + 1)) > self::LONGEST_HOST_NAME) {
+            return null;
+        }
+
         try {
             // A full stop of another script at the end of a domain is written as a dot, which names the same domain.
             $written = rtrim(new IdnAddressEncoder()->encodeString($address), '.');

@@ -42,9 +42,18 @@ use Symfony\Component\Mime\Exception\ExceptionInterface;
  * write an IPv6 address as the domain. The registration takes neither: `Rules\PlainAddress` refuses both.
  *
  * A value without an `@`, such as a username, is only trimmed and written in lower case.
+ *
+ * A value over 254 bytes is not read at all, and all such values share one key. No mail server takes an address that
+ * long, and counted by its spelling each would have a budget of its own.
  */
 final readonly class Mailbox
 {
+    /** The most bytes of an address a path holds: 256 with its angle brackets (RFC 5321). */
+    private const int LONGEST_ADDRESS = 254;
+
+    /** The key of every longer value. No other key has a capital letter, since each is written in lower case. */
+    private const string TOO_LONG = 'LONGER-THAN-AN-ADDRESS@';
+
     /** The domains Gmail delivers for, and the one each is counted as. */
     private const array GMAIL = ['gmail.com' => 'gmail.com', 'googlemail.com' => 'gmail.com'];
 
@@ -60,6 +69,11 @@ final readonly class Mailbox
 
     public static function of(string $address): string
     {
+        // Ahead of every other step, since reading a value takes longer the longer it is.
+        if (strlen($address) > self::LONGEST_ADDRESS) {
+            return self::TOO_LONG;
+        }
+
         $mailbox = Str::lower(self::plain(Str::trim($address)));
         $at = strrpos($mailbox, '@');
 
